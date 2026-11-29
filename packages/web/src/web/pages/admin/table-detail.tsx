@@ -50,7 +50,7 @@ function TableDetail() {
         </div>
         {current && (
           <div className="flex gap-2">
-            <Link href={`/admin/bills/${current.session.id}`} className="inline-flex h-10 items-center rounded-lg border border-[var(--hk-line)] bg-white px-4 text-sm font-semibold">View bill</Link>
+            <Link href={`/admin/bills/${current.session.id}`} className="hk-secondary inline-flex h-10 items-center rounded-lg px-4 text-sm font-semibold">View bill</Link>
             <Btn variant="danger" onClick={() => setConfirmClose(true)}>Close session</Btn>
           </div>
         )}
@@ -161,13 +161,13 @@ function TableDetail() {
         {pastSessions.length === 0 ? (
           <p className="text-sm text-[var(--hk-muted)]">No closed sessions for this table yet.</p>
         ) : (
-          <ul className="divide-y divide-[var(--hk-line)] rounded-xl border border-[var(--hk-line)] bg-white">
+          <ul className="hk-raised divide-y divide-[var(--hk-line)] rounded-xl">
             {pastSessions.map((s) => (
               <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
                 <span>Session #{s.sessionNumber} · {dateTime(s.startedAt)} → {dateTime(s.closedAt)} · {s.orderCount} orders</span>
                 <span className="flex items-center gap-4">
                   <span className="font-semibold tabular-nums">{money(s.totalCents ?? 0)}</span>
-                  <Link href={`/admin/bills/${s.id}`} className="font-semibold text-[var(--hk-saffron)]">Bill</Link>
+                  <Link href={`/admin/bills/${s.id}`} className="font-semibold text-[var(--hk-blue)]">Bill</Link>
                 </span>
               </li>
             ))}

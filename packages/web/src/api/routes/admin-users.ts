@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "../database/query";
 import { ORPCError } from "@orpc/server";
 import { adminOnly } from "../middleware/auth";
-import { db } from "../database";
+import { db } from "../database/backend";
 import * as s from "../database/schema";
 import { insertAdminUser } from "../services/accounts";
 import { isPlaceholderEmail } from "../services/phone";

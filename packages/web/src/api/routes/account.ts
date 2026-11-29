@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { and, eq } from "drizzle-orm";
+import { and, eq } from "../database/query";
 import { ORPCError } from "@orpc/server";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { base } from "../__core/app";
 import { adminAnyRestaurant } from "../middleware/auth";
-import { db } from "../database";
+import { mongoLimiter } from "../database/mongo-rate-limit";
+import { db, mongo } from "../database/backend";
 import * as s from "../database/schema";
 import { assertIdentityFree, insertAdminUser } from "../services/accounts";
 import { clientIp, createLimiter } from "../services/attempt-limiter";
@@ -43,10 +44,15 @@ const twoQuestions = z
   .length(2, "Pick two security questions")
   .refine((a) => a[0].questionId !== a[1].questionId, "Pick two different questions");
 
-const signupLimiter = createLimiter({ max: 10, windowMs: 60 * 60_000 });
-const lookupLimiter = createLimiter({ max: 30, windowMs: 15 * 60_000 });
-const resetPhoneLimiter = createLimiter({ max: 5, windowMs: 15 * 60_000 });
-const resetIpLimiter = createLimiter({ max: 20, windowMs: 15 * 60_000 });
+function formLimiter(namespace: string, max: number, windowMs: number) {
+  if (!mongo) return createLimiter({ max, windowMs });
+  const store = mongoLimiter(mongo.database, namespace);
+  return { take: async (key: string) => (await store.consume(key, { max, windowMs })).allowed, reset: store.reset };
+}
+const signupLimiter = formLimiter("signup", 10, 60 * 60_000);
+const lookupLimiter = formLimiter("recovery-lookup", 30, 15 * 60_000);
+const resetPhoneLimiter = formLimiter("recovery-phone", 5, 15 * 60_000);
+const resetIpLimiter = formLimiter("recovery-ip", 20, 15 * 60_000);
 
 const tooMany = () =>
   new ORPCError("TOO_MANY_REQUESTS", { message: "Too many attempts. Wait 15 minutes and try again." });
@@ -84,7 +90,7 @@ export const account = {
       }),
     )
     .handler(async ({ input, context }) => {
-      if (!signupLimiter.take(clientIp(context.headers))) throw tooMany();
+      if (!(await signupLimiter.take(clientIp(context.headers)))) throw tooMany();
       const result = await db.transaction(async (tx) => {
         const user = await insertAdminUser(tx, input);
         await saveSecurityAnswers(tx, user.id, input.questions);
@@ -100,7 +106,7 @@ export const account = {
      * questions, so this screen does not reveal which numbers are registered.
      */
     questions: base.input(z.object({ phone: phoneInput })).handler(async ({ input, context }) => {
-      if (!lookupLimiter.take(clientIp(context.headers))) throw tooMany();
+      if (!(await lookupLimiter.take(clientIp(context.headers)))) throw tooMany();
       const user = await findByPhone(input.phone);
       const own = user ? await userQuestionIds(db, user.id) : [];
       const ids = own.length >= 2 ? own : decoyQuestionIds(input.phone);
@@ -119,8 +125,8 @@ export const account = {
         }),
       )
       .handler(async ({ input, context }) => {
-        if (!resetIpLimiter.take(clientIp(context.headers))) throw tooMany();
-        if (!resetPhoneLimiter.take(input.phone)) throw tooMany();
+        if (!(await resetIpLimiter.take(clientIp(context.headers)))) throw tooMany();
+        if (!(await resetPhoneLimiter.take(input.phone))) throw tooMany();
         const user = await findByPhone(input.phone);
         const ok = user ? await checkSecurityAnswers(db, user.id, input.answers) : false;
         if (!user || !ok) {
@@ -138,7 +144,7 @@ export const account = {
           }
           await tx.delete(s.session).where(eq(s.session.userId, user.id));
         });
-        resetPhoneLimiter.reset(input.phone);
+        await resetPhoneLimiter.reset(input.phone);
         return { ok: true };
       }),
   },

@@ -1,13 +1,19 @@
 import { ORPCError } from "@orpc/server";
 import { base } from "../__core/app";
 import { auth } from "../auth";
-import { db } from "../database";
+import { db } from "../database/backend";
 import { requirePaidRestaurant } from "../services/billing";
 import { membershipRole } from "../services/restaurants";
+import { roleOnSurface } from "../surface";
+
+async function surfaceSession(headers: Headers) {
+  const session = await auth.api.getSession({ headers });
+  return session && roleOnSurface(session.user.role) ? session : null;
+}
 
 /** Optional auth — `context.user` is the session user or null. */
 export const withUser = base.use(async ({ context, next }) => {
-  const session = await auth.api.getSession({ headers: context.headers });
+  const session = await surfaceSession(context.headers);
   return next({
     context: { user: session?.user ?? null, session: session?.session ?? null },
   });
@@ -15,7 +21,7 @@ export const withUser = base.use(async ({ context, next }) => {
 
 /** Any signed-in user. */
 export const authed = base.use(async ({ context, next }) => {
-  const session = await auth.api.getSession({ headers: context.headers });
+  const session = await surfaceSession(context.headers);
   if (!session) throw new ORPCError("UNAUTHORIZED", { message: "Sign in required" });
   return next({ context: { user: session.user, session: session.session } });
 });

@@ -1,7 +1,7 @@
+import { backendFrom } from "./backend-config";
 // Seeds settings, a sample menu and tables. Idempotent: safe to run repeatedly.
 // Usage: bun run seed   (from packages/web, with the root .env loaded)
 import { eq } from "drizzle-orm";
-import { db } from "../database";
 import * as s from "./schema";
 
 // The seed fills the original restaurant (id 1). Other restaurants are
@@ -22,6 +22,9 @@ const menu: { name: string; description: string; category: string; priceNpr: num
   { name: "Lassi", description: "Sweet yoghurt drink", category: "Drinks", priceNpr: 150 },
   { name: "Gulab Jamun", description: "Two milk dumplings in syrup", category: "Desserts", priceNpr: 160 },
 ];
+
+if (backendFrom(process.env).backend !== "turso") throw new Error("Legacy seed commands are Turso-only. Use normal signup in MongoDB.");
+const { db } = await import("./__client");
 
 async function main() {
   await db.insert(s.restaurants).values({ id: RID, name: "Himalayan Kitchen" }).onConflictDoNothing();

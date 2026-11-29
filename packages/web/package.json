@@ -16,9 +16,11 @@
     "db:push": "bun --env-file=../../.env drizzle-kit push",
     "seed": "bun --env-file=../../.env src/api/database/seed.ts",
     "seed:admin": "bun --env-file=../../.env src/api/database/seed-admin.ts",
-    "provision:reviewer": "bun --env-file=../../.env src/api/database/provision-reviewer.ts"
+    "provision:reviewer": "bun --env-file=../../.env src/api/database/provision-reviewer.ts",
+    "db:mongo:init": "bun --env-file=../../.env src/api/database/init-mongo.ts"
   },
   "dependencies": {
+    "@better-auth/mongo-adapter": "1.6.19",
     "@better-auth/utils": "0.4.2",
     "@libsql/client": "^0.17.2",
     "@orpc/client": "^1.14.7",
@@ -33,6 +35,7 @@
     "drizzle-orm": "^0.45.2",
     "hono": "^4.12.10",
     "lucide-react": "^0.577.0",
+    "mongodb": "^7",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "react-hook-form": "^7.71.2",

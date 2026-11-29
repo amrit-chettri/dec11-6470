@@ -1,8 +1,9 @@
 import { ORPCError } from "@orpc/server";
 import { hashPassword } from "better-auth/crypto";
-import { eq } from "drizzle-orm";
+import { eq } from "../database/query";
 import type { DB } from "../database/db-type";
 import * as s from "../database/schema";
+import { assertReviewerEmailFree } from "./reviewer-credentials";
 import { placeholderEmail } from "./phone";
 
 /** Fails with CONFLICT when the phone or the (real) email is already registered. */
@@ -15,6 +16,7 @@ export async function assertIdentityFree(db: DB, phone: string, email: string | 
     throw new ORPCError("CONFLICT", { message: "An account with this phone number already exists" });
   }
   if (email) {
+    await assertReviewerEmailFree(db, email);
     const [byEmail] = await db.select({ id: s.user.id }).from(s.user).where(eq(s.user.email, email));
     if (byEmail && byEmail.id !== exceptUserId) {
       throw new ORPCError("CONFLICT", { message: "An account with this email already exists" });

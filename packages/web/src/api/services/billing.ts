@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull } from "../database/query";
 import type { DB } from "../database/db-type";
 import * as s from "../database/schema";
 import { membershipRole } from "./restaurants";
@@ -75,10 +75,13 @@ export async function submitPayment(db: DB, input: { actorId: string; restaurant
       throw new ORPCError("CONFLICT", { message: "Payment instructions changed or are unavailable. Refresh, and contact the platform operator if you already paid." });
     }
     const now = new Date();
+    const [pending] = await tx.select({ id: s.paymentRequests.id }).from(s.paymentRequests)
+      .where(and(eq(s.paymentRequests.restaurantId, input.restaurantId), eq(s.paymentRequests.status, "pending"))).limit(1);
+    if (pending) throw new ORPCError("CONFLICT", { message: "There is already a payment awaiting review." });
     const [payment] = await tx.insert(s.paymentRequests).values({
       id: crypto.randomUUID(), restaurantId: input.restaurantId, submittedBy: input.actorId,
       submittedReference: input.reference, amountCents: plan.amountCents, planVersion: plan.version, createdAt: now,
-    }).onConflictDoNothing().returning({ id: s.paymentRequests.id });
+    }).returning({ id: s.paymentRequests.id });
     if (!payment) throw new ORPCError("CONFLICT", { message: "There is already a payment awaiting review." });
     await audit(tx, { actorId: input.actorId, action: "submitted", restaurantId: input.restaurantId, requestId: payment.id, detail: { planVersion: plan.version, amountCents: plan.amountCents }, createdAt: now });
     return payment;

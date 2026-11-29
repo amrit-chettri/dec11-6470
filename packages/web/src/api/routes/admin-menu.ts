@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { and, eq } from "drizzle-orm";
+import { and, eq } from "../database/query";
 import { ORPCError } from "@orpc/server";
 import { adminOnly } from "../middleware/auth";
-import { db } from "../database";
+import { db } from "../database/backend";
 import * as s from "../database/schema";
 
 const itemFields = {

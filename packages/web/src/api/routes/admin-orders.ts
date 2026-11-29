@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { adminOnly } from "../middleware/auth";
-import { db } from "../database";
+import { db } from "../database/backend";
 import { ORDER_STATUSES, ORDER_TYPES } from "../database/schema";
 import { listOrders, orderSummary, updateOrderStatus } from "../services/orders";
 

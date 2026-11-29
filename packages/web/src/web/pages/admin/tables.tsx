@@ -87,7 +87,7 @@ function Tables() {
         </div>
       </div>
 
-      <div className="mt-6 rounded-xl border border-[var(--hk-line)] bg-white p-4">
+      <div className="hk-raised mt-6 rounded-xl p-4">
         <form className="flex flex-wrap items-end gap-3" onSubmit={addTable}>
           <Field label="New table number">
             <Input type="number" min={1} max={999} step={1} required value={tableNumber} onChange={(e) => setTableNumber(e.target.value)} className="w-36" />
@@ -114,10 +114,10 @@ function Tables() {
           return (
             <article
               key={t.id}
-              className="flex flex-col rounded-xl border border-[var(--hk-line)] bg-white transition hover:shadow-md"
+              className="hk-raised flex flex-col rounded-xl"
               style={{ borderTop: `4px solid ${status === "available" ? "#2F855A" : status === "occupied" ? "#C53030" : "#DD6B20"}` }}
             >
-              <Link href={`/admin/tables/${t.id}`} aria-label={`View table ${t.tableNumber}`} className="block flex-1 rounded-xl p-5 focus-visible:outline-2 focus-visible:outline-[var(--hk-saffron)]">
+              <Link href={`/admin/tables/${t.id}`} aria-label={`View table ${t.tableNumber}`} className="block flex-1 rounded-xl p-5 focus-visible:outline-2 focus-visible:outline-[var(--hk-blue)]">
                 <div className="flex items-start justify-between">
                   <p className="font-display text-4xl font-bold tabular-nums">{t.tableNumber}</p>
                   <TableStatusPill status={status} />

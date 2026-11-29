@@ -1,3 +1,4 @@
+import { ArrowLeft, Mountain } from "lucide-react";
 import { useLayoutEffect, useState, type ReactNode } from "react";
 import { Link, Redirect } from "wouter";
 import { pinDashboardRestaurant } from "../lib/api";
@@ -6,16 +7,17 @@ import { errorMessage } from "../lib/format";
 import { useCurrentRestaurant } from "../queries/restaurants";
 import { Card, ErrorBox, Loading } from "./kit";
 
-export const accountLink = "font-semibold text-[var(--hk-chili)] underline underline-offset-4";
+export const accountLink = "font-semibold text-[var(--hk-blue)] underline underline-offset-4";
 
 export function AccountCard({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--hk-paper)] p-5 sm:p-8">
+    <div className="flex min-h-screen items-center justify-center p-5 sm:p-8">
       <div className="w-full max-w-lg">
-        <Link href="/" className="mb-4 inline-block text-sm font-medium text-[var(--hk-muted)]">← Back to menu site</Link>
+        {HK_WEB_SURFACE !== "platform" && <Link href="/" className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-[var(--hk-blue)]"><ArrowLeft aria-hidden="true" size={16} />Back to menu site</Link>}
         <Card className="sm:p-8">
+          <div className="hk-inset mb-5 grid size-12 place-items-center rounded-xl text-[var(--hk-blue)]"><Mountain aria-hidden="true" size={23} /></div>
           <h1 className="font-display text-3xl font-bold">{title}</h1>
-          <p className="mt-2 text-sm text-[var(--hk-muted)]">{subtitle}</p>
+          <p className="mt-2 text-sm leading-relaxed text-[var(--hk-muted)]">{subtitle}</p>
           {children}
         </Card>
       </div>

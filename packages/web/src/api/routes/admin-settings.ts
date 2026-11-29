@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { adminOnly } from "../middleware/auth";
-import { db } from "../database";
+import { db } from "../database/backend";
 import * as s from "../database/schema";
-import { eq } from "drizzle-orm";
+import { eq } from "../database/query";
 import { getSettings } from "../services/restaurants";
 
 const settingsFields = {

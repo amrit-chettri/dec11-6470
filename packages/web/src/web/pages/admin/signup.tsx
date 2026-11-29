@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "wouter";
 import { AccountCard, accountLink } from "../../components/admin-access";
-import { Btn, ErrorBox, Field, Input } from "../../components/kit";
+import { Btn, ErrorBox, Field, Input, SecretField } from "../../components/kit";
 import { SecurityQuestionFields, blankQuestions, configuredQuestions } from "../../components/security-question-fields";
 import { authClient } from "../../lib/auth";
 import { errorMessage } from "../../lib/format";
@@ -43,7 +43,7 @@ export default function AdminSignup() {
         <Field label="Restaurant name"><Input name="restaurant" required minLength={2} maxLength={100} autoComplete="organization" /></Field>
         <Field label="Phone number"><Input name="phone" type="tel" required maxLength={30} autoComplete="tel" /></Field>
         <Field label="Email (optional)"><Input name="email" type="email" maxLength={120} autoComplete="email" /></Field>
-        <Field label="Password (at least 8 characters)"><Input name="password" type="password" minLength={8} maxLength={128} required autoComplete="new-password" /></Field>
+        <SecretField label="Password (at least 8 characters)" name="password" minLength={8} maxLength={128} required autoComplete="new-password" />
         <SecurityQuestionFields value={questions} onChange={setQuestions} />
         {error && <ErrorBox message={error} />}
         <Btn type="submit" disabled={busy}>{busy ? "Registering…" : "Register restaurant"}</Btn>

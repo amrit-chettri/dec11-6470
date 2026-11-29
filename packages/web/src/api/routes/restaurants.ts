@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { eq } from "drizzle-orm";
+import { eq } from "../database/query";
 import { ORPCError } from "@orpc/server";
 import { adminAnyRestaurant } from "../middleware/auth";
-import { db } from "../database";
+import { db } from "../database/backend";
 import * as s from "../database/schema";
 import { accessStatus, readAccess } from "../services/billing";
 import { listMemberships, membershipRole } from "../services/restaurants";

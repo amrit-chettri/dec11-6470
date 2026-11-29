@@ -1,4 +1,5 @@
-import { useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { Eye, EyeOff } from "lucide-react";
+import { useEffect, useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 import { cn } from "../lib/utils";
 
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -11,12 +12,12 @@ export function Btn({ variant = "primary", size = "md", className, ...props }: B
     <button
       {...props}
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--hk-saffron)] disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--hk-blue)] disabled:cursor-not-allowed disabled:opacity-50",
         size === "sm" ? "h-8 px-3 text-sm" : "h-10 px-4 text-sm",
-        variant === "primary" && "bg-[var(--hk-saffron)] text-white hover:bg-[#b05f20]",
-        variant === "secondary" && "border border-[var(--hk-line)] bg-white text-[var(--hk-ink)] hover:bg-[#f5efe4]",
+        variant === "primary" && "hk-action",
+        variant === "secondary" && "hk-secondary",
         variant === "danger" && "bg-[var(--hk-chili)] text-white hover:bg-[#7e2222]",
-        variant === "ghost" && "text-[var(--hk-ink)] hover:bg-[#f1e9db]",
+        variant === "ghost" && "text-[var(--hk-ink)] hover:bg-[var(--hk-selected)]",
         className,
       )}
     />
@@ -25,7 +26,7 @@ export function Btn({ variant = "primary", size = "md", className, ...props }: B
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <div className={cn("rounded-xl border border-[var(--hk-line)] bg-white p-5 shadow-[0_1px_0_rgba(43,29,20,0.04)]", className)}>
+    <div className={cn("hk-raised rounded-2xl p-5", className)}>
       {children}
     </div>
   );
@@ -42,10 +43,40 @@ export function Field({ label, error, children }: { label: string; error?: strin
 }
 
 const inputCls =
-  "h-10 w-full rounded-lg border border-[var(--hk-line)] bg-white px-3 text-sm outline-none focus:border-[var(--hk-saffron)] focus:ring-2 focus:ring-[#c8702a33]";
+  "hk-control h-11 w-full rounded-xl border px-3 text-sm focus:border-[var(--hk-blue)] focus:ring-2 focus:ring-[var(--hk-focus-ring)]";
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={cn(inputCls, props.className)} />;
+}
+
+type SecretFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & {
+  label: string;
+  subject?: string;
+};
+
+export function SecretField({ label, subject = "password", id, className, ...props }: SecretFieldProps) {
+  const generatedId = useId();
+  const inputId = id ?? generatedId;
+  const [visible, setVisible] = useState(false);
+  const Icon = visible ? EyeOff : Eye;
+  return (
+    <div className="flex flex-col gap-1.5 text-sm">
+      <label htmlFor={inputId} className="font-medium text-[var(--hk-ink)]">{label}</label>
+      <div className="relative">
+        <Input {...props} id={inputId} type={visible ? "text" : "password"} className={cn("pr-12 [&::-ms-reveal]:hidden", className)} />
+        <button
+          type="button"
+          aria-controls={inputId}
+          aria-label={`${visible ? "Hide" : "Show"} ${subject}`}
+          disabled={props.disabled}
+          onClick={() => setVisible(!visible)}
+          className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-xl text-[var(--hk-muted)] hover:text-[var(--hk-ink)] focus-visible:outline-2 focus-visible:outline-[var(--hk-blue)]"
+        >
+          <Icon size={18} aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
@@ -54,9 +85,9 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
 
 export type TableStatusKey = "available" | "occupied" | "reserved";
 const STATUS: Record<TableStatusKey, { label: string; text: string; bg: string; dot: string }> = {
-  available: { label: "Available", text: "#2F855A", bg: "#E6F4EC", dot: "#2F855A" },
-  occupied: { label: "Occupied", text: "#C53030", bg: "#FDECEC", dot: "#C53030" },
-  reserved: { label: "Reserved", text: "#DD6B20", bg: "#FDF0E4", dot: "#DD6B20" },
+  available: { label: "Available", text: "#226344", bg: "#E6F4EC", dot: "#2F855A" },
+  occupied: { label: "Occupied", text: "#9b2c2c", bg: "#FDECEC", dot: "#C53030" },
+  reserved: { label: "Reserved", text: "#92400e", bg: "#FDF0E4", dot: "#DD6B20" },
 };
 
 export function TableStatusPill({ status }: { status: TableStatusKey }) {
@@ -74,16 +105,16 @@ export function TableStatusPill({ status }: { status: TableStatusKey }) {
 
 export function StatusBadge({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "good" | "warn" | "bad" }) {
   const tones = {
-    neutral: "bg-[#f1e9db] text-[var(--hk-muted)]",
-    good: "bg-[#E6F4EC] text-[#2F855A]",
-    warn: "bg-[#FDF0E4] text-[#B45309]",
-    bad: "bg-[#FDECEC] text-[#C53030]",
+    neutral: "bg-[var(--hk-selected)] text-[var(--hk-muted)]",
+    good: "bg-[#E6F4EC] text-[#226344]",
+    warn: "bg-[#FDF0E4] text-[#92400e]",
+    bad: "bg-[#FDECEC] text-[#9b2c2c]",
   };
   return <span className={cn("inline-flex rounded-full px-2 py-0.5 text-xs font-semibold capitalize", tones[tone])}>{children}</span>;
 }
 
 export function Spinner() {
-  return <output className="block size-5 animate-spin rounded-full border-2 border-[var(--hk-line)] border-t-[var(--hk-saffron)]" aria-label="Loading" />;
+  return <output className="block size-5 animate-spin rounded-full border-2 border-[var(--hk-line)] border-t-[var(--hk-blue)]" aria-label="Loading" />;
 }
 
 export function Loading({ label = "Loading…" }: { label?: string }) {
@@ -105,7 +136,7 @@ export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () =
 
 export function Empty({ title, hint }: { title: string; hint?: string }) {
   return (
-    <div className="rounded-xl border border-dashed border-[var(--hk-line)] py-14 text-center">
+    <div className="hk-inset rounded-2xl px-4 py-14 text-center">
       <p className="font-display text-lg">{title}</p>
       {hint && <p className="mt-1 text-sm text-[var(--hk-muted)]">{hint}</p>}
     </div>
@@ -121,8 +152,8 @@ export function Modal({ open, title, children, onClose }: { open: boolean; title
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#2b1d14]/40 p-4">
-      <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+    <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[var(--hk-ink)]/40 p-4">
+      <div className="hk-raised max-h-[90vh] w-full max-w-md overflow-auto rounded-2xl p-6">
         <h2 className="font-display text-xl">{title}</h2>
         <div className="mt-3">{children}</div>
       </div>

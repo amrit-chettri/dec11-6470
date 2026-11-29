@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { ORPCError } from "@orpc/server";
 import { base } from "../__core/app";
-import { db } from "../database";
-import { licensedPublicRestaurantId } from "../services/public-access";
+import { db } from "../database/backend";
+import { licensedPublicRestaurantId, storefrontInput, storefrontId } from "../services/public-access";
 import { placeOrder } from "../services/orders";
 import { listCheckoutTables } from "../services/tables";
 
 const placeOrderInput = z.object({
+  restaurantId: storefrontId,
   orderType: z.enum(["dine_in", "takeaway"]),
   customerName: z.string().trim().min(1, "Name is required").max(80),
   customerPhone: z.string().trim().max(30).default(""),
@@ -26,7 +27,7 @@ const placeOrderInput = z.object({
 
 export const checkout = {
   /** Tables for the dine-in picker. Only table number and status are exposed. */
-  tables: base.handler(async () => listCheckoutTables(db, await licensedPublicRestaurantId(db))),
+  tables: base.input(storefrontInput).handler(async ({ input }) => listCheckoutTables(db, await licensedPublicRestaurantId(db, input?.restaurantId))),
   /**
    * Places an order. The table is re-validated on the server: it must exist,
    * must not be reserved, and the session is resolved inside the transaction.
@@ -35,7 +36,7 @@ export const checkout = {
     if (input.orderType === "dine_in" && !input.tableId) {
       throw new ORPCError("BAD_REQUEST", { message: "Select a table for dine-in orders" });
     }
-    const result = await placeOrder(db, await licensedPublicRestaurantId(db), {
+    const result = await placeOrder(db, await licensedPublicRestaurantId(db, input?.restaurantId), {
       ...input,
       tableId: input.orderType === "dine_in" ? input.tableId! : null,
     });

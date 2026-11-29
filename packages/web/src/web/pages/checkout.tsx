@@ -1,12 +1,14 @@
+import { useStorefrontId, storefrontMenu, storefrontOrder } from "../lib/storefront";
 import { useState } from "react";
 import { useLocation, Link } from "wouter";
 import { PublicLayout } from "../components/public-layout";
 import { Btn, Card, ErrorBox, Field, Input, Loading, money, TableStatusPill } from "../components/kit";
-import { cart, useCart } from "../lib/cart";
+import { useCart } from "../lib/cart";
 import { useCheckoutTables, usePlaceOrder } from "../queries/public";
 import { errorMessage } from "../lib/format";
 
 function Checkout() {
+  const restaurantId = useStorefrontId();
   const current = useCart();
   const [, navigate] = useLocation();
   const tables = useCheckoutTables();
@@ -27,6 +29,7 @@ function Checkout() {
     if (Object.keys(next).length) return;
     try {
       const result = await place.mutateAsync({
+        restaurantId,
         orderType,
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
@@ -34,8 +37,8 @@ function Checkout() {
         tableId: orderType === "dine_in" ? Number(tableId) : null,
         items: current.lines.map((l) => ({ menuItemId: l.menuItemId, quantity: l.quantity, specialInstructions: "" })),
       });
-      cart.clear();
-      navigate(`/order/${result.orderId}?table=${result.tableNumber ?? ""}&total=${result.subtotalCents}`);
+      current.clear();
+      navigate(`${storefrontOrder(result.orderId, restaurantId)}?table=${result.tableNumber ?? ""}&total=${result.subtotalCents}`);
     } catch (e) {
       setErrors({ form: errorMessage(e) });
       tables.refetch();
@@ -44,25 +47,26 @@ function Checkout() {
 
   return (
     <PublicLayout>
-      <h1 className="font-display text-4xl font-bold">Checkout</h1>
+      <p className="hk-kicker mb-2">Order online</p>
+      <h1 className="font-display text-4xl sm:text-5xl">Checkout</h1>
       {current.lines.length === 0 ? (
         <Card className="mt-6">
           <p>Your cart is empty.</p>
-          <Link href="/menu" className="mt-2 inline-block text-sm font-semibold text-[var(--hk-saffron)]">Browse the menu</Link>
+          <Link href={storefrontMenu(restaurantId)} className="mt-2 inline-block text-sm font-semibold text-[var(--hk-blue)]">Browse the menu</Link>
         </Card>
       ) : (
-        <div className="mt-8 grid gap-6 md:grid-cols-[1fr_1fr]">
+        <div className="mt-6 grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:mt-8">
           <Card>
             <h2 className="font-display text-xl">Your order</h2>
             <ul className="mt-3 divide-y divide-[var(--hk-line)] text-sm">
               {current.lines.map((l) => (
-                <li key={l.menuItemId} className="flex items-center justify-between py-2">
-                  <span>{l.name}</span>
-                  <span className="flex items-center gap-3">
-                    <Btn size="sm" variant="secondary" aria-label={`Decrease ${l.name}`} onClick={() => cart.setQuantity(l.menuItemId, l.quantity - 1)}>−</Btn>
+                <li key={l.menuItemId} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3">
+                  <span className="min-w-0 flex-1 basis-28 font-medium [overflow-wrap:anywhere]">{l.name}</span>
+                  <span className="ml-auto inline-flex shrink-0 items-center gap-2">
+                    <Btn size="sm" variant="secondary" aria-label={`Decrease ${l.name}`} onClick={() => current.setQuantity(l.menuItemId, l.quantity - 1)}>−</Btn>
                     <span className="w-5 text-center tabular-nums">{l.quantity}</span>
-                    <Btn size="sm" variant="secondary" aria-label={`Increase ${l.name}`} onClick={() => cart.setQuantity(l.menuItemId, l.quantity + 1)}>+</Btn>
-                    <span className="w-24 text-right tabular-nums">{money(l.quantity * l.priceCents)}</span>
+                    <Btn size="sm" variant="secondary" aria-label={`Increase ${l.name}`} onClick={() => current.setQuantity(l.menuItemId, l.quantity + 1)}>+</Btn>
+                    <span className="min-w-16 text-right font-semibold tabular-nums">{money(l.quantity * l.priceCents)}</span>
                   </span>
                 </li>
               ))}
@@ -76,14 +80,15 @@ function Checkout() {
 
           <Card>
             <div className="flex flex-col gap-5">
-              <fieldset className="flex gap-2" aria-label="Order type">
+              <h2 className="font-display text-xl">Order details</h2>
+              <fieldset className="hk-inset flex gap-2 rounded-xl p-1.5" aria-label="Order type">
                 {(["dine_in", "takeaway"] as const).map((t) => (
                   <button
                     key={t}
                     type="button"
                     onClick={() => setOrderType(t)}
                     aria-pressed={orderType === t}
-                    className={`flex-1 rounded-lg border px-3 py-2 text-sm font-semibold ${orderType === t ? "border-[var(--hk-saffron)] bg-[#f8ebd9]" : "border-[var(--hk-line)] bg-white"}`}
+                    className="hk-choice flex-1 rounded-lg px-3 py-2 text-sm font-semibold"
                   >
                     {t === "dine_in" ? "Dine in" : "Takeaway"}
                   </button>
@@ -104,7 +109,7 @@ function Checkout() {
                           aria-pressed={tableId === t.id}
                           disabled={!t.selectable}
                           onClick={() => setTableId(t.id)}
-                          className={`rounded-lg border px-2 py-2 text-sm font-semibold tabular-nums disabled:cursor-not-allowed disabled:opacity-40 ${tableId === t.id ? "border-[var(--hk-saffron)] bg-[#f8ebd9]" : "border-[var(--hk-line)] bg-white"}`}
+                          className="hk-choice min-w-0 rounded-lg px-1 py-2 text-sm font-semibold tabular-nums [overflow-wrap:anywhere] disabled:cursor-not-allowed disabled:opacity-60"
                           title={t.selectable ? undefined : "This table is reserved"}
                         >
                           {t.tableNumber}
@@ -130,7 +135,7 @@ function Checkout() {
                 <Input value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} maxLength={30} autoComplete="tel" />
               </Field>
               <Field label="Notes (optional)">
-                <textarea aria-label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} rows={2} className="w-full rounded-lg border border-[var(--hk-line)] bg-white px-3 py-2 text-sm outline-none focus:border-[var(--hk-saffron)]" />
+                <textarea aria-label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} rows={2} className="hk-control w-full rounded-lg border px-3 py-2 text-sm" />
               </Field>
 
               {errors.form && <ErrorBox message={errors.form} />}

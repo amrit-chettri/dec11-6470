@@ -38,7 +38,7 @@ function Bill() {
       {q.isError && <ErrorBox message={errorMessage(q.error)} onRetry={() => q.refetch()} />}
 
       {d && (
-        <article className="mx-auto max-w-md rounded-xl border border-[var(--hk-line)] bg-white p-8 print:border-0 print:p-0" aria-label="Bill">
+        <article className="hk-raised hk-receipt mx-auto max-w-md rounded-xl p-5 sm:p-8 print:p-0" aria-label="Bill">
           <header className="text-center">
             <h1 className="font-display text-3xl font-bold">{d.restaurant.name}</h1>
             {d.restaurant.tagline && <p className="text-sm text-[var(--hk-muted)]">{d.restaurant.tagline}</p>}

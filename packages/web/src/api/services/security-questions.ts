@@ -1,5 +1,5 @@
 import { hashPassword, verifyPassword } from "better-auth/crypto";
-import { eq } from "drizzle-orm";
+import { eq } from "../database/query";
 import type { DB } from "../database/db-type";
 import * as s from "../database/schema";
 

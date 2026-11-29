@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { and, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, ne, count } from "../database/query";
 import { adminOnly } from "../middleware/auth";
-import { db } from "../database";
+import { db } from "../database/backend";
 import * as s from "../database/schema";
 import { getSettings } from "../services/restaurants";
 import { DAY_MS, nepalDayKey, nepalDayRange } from "../services/nepal-day";
@@ -39,13 +39,13 @@ export const adminReports = {
     const lines = await itemLines(rid, todayOrders.map((o) => o.id));
     const [tableCounts] = await db
       .select({
-        occupied: sql<number>`sum(case when ${s.restaurantTables.activeSessionId} is not null then 1 else 0 end)`,
-        total: sql<number>`count(*)`,
+        occupied: count(s.restaurantTables.activeSessionId),
+        total: count(),
       })
       .from(s.restaurantTables)
       .where(and(eq(s.restaurantTables.restaurantId, rid), isNull(s.restaurantTables.archivedAt)));
     const [pending] = await db
-      .select({ n: sql<number>`count(*)` })
+      .select({ n: count() })
       .from(s.orders)
       .where(
         and(eq(s.orders.restaurantId, rid), inArray(s.orders.status, ["pending", "preparing"])),

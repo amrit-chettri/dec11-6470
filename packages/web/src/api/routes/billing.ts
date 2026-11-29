@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
-import { db } from "../database";
+import { db } from "../database/backend";
 import { adminAnyRestaurant } from "../middleware/auth";
 import { normalizeReference, ownerBilling, submitPayment } from "../services/billing";
 

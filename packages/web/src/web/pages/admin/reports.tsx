@@ -39,8 +39,8 @@ function Reports() {
               {d.days.map((x) => (
                 <li key={x.date} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 text-sm">
                   <span className="tabular-nums text-[var(--hk-muted)]">{x.date}</span>
-                  <span className="h-3 overflow-hidden rounded-full bg-[#f1e9db]">
-                    <span className="block h-full rounded-full bg-[var(--hk-saffron)]" style={{ width: `${(x.grossCents / maxDay) * 100}%` }} />
+                  <span className="h-3 overflow-hidden rounded-full bg-[var(--hk-selected)]">
+                    <span className="block h-full rounded-full bg-[var(--hk-blue)]" style={{ width: `${(x.grossCents / maxDay) * 100}%` }} />
                   </span>
                   <span className="text-right tabular-nums">{money(x.grossCents, d.currency)}</span>
                 </li>

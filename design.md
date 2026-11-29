@@ -1,48 +1,18 @@
 # Himalayan Kitchen — Design
 
-## Direction
-Warm, unfussy restaurant. Two surfaces: a public menu/checkout site and a staff dashboard
-(Tables & Bills). The dashboard prioritises scanning: status colour first, numbers second.
+## Visual system
+Airy blue and white throughout the web experience: customer storefront, staff dashboards, and platform owner screens. Use a powder-blue canvas (`#edf5ff`), near-white raised surfaces, deep navy ink (`#132841`), slate secondary text (`#4b607a`), and a strong blue primary (`#2052ad`). Burgundy/red is reserved for errors and destructive actions. Green, amber, and red status indicators remain recognizable and include text.
 
-## Palette (CSS variables in styles.css, mirrored as Tailwind tokens)
-- Paper `#FBF6EE` — page background
-- Ink `#2B1D14` — text, headings
-- Ink muted `#6B5B4E` — secondary text
-- Saffron `#C8702A` — primary accent, buttons, focus ring
-- Chili `#9B2C2C` — destructive actions, errors
-- Line `#E6DCCD` — borders, dividers
-- Card `#FFFFFF`
-
-Table status colours (fixed by the spec, used everywhere a table is shown):
-- Available — green `#2F855A` (bg `#E6F4EC`)
-- Occupied — red `#C53030` (bg `#FDECEC`)
-- Reserved — orange `#DD6B20` (bg `#FDF0E4`)
+Soft neumorphism: cool lower shadows, white upper highlights, and lightly inset fields and selected navigation. Use visible borders, high-contrast text, and a blue keyboard focus outline; affordances must not depend on shadows alone. Print bills on flat white with no decorative shadows.
 
 ## Typography
-- Display: Fraunces (600/700) — page titles, restaurant name, bill header
-- Body/UI: DM Sans (400/500/700) — everything else, tabular numerals for money
-- Money and table numbers use `tabular-nums`.
+Self-hosted Inter Variable, with a system fallback. 400 for descriptions, 550–600 for controls and labels, 650–750 for headings and totals. Large headings use tighter tracking; money remains tabular.
 
-## Layout and motion
-- Public: generous spacing, max width 1100px, sticky top bar, cart bar at bottom.
-- Admin: 240px fixed sidebar on desktop, collapses to a top bar on small screens.
-- Tables grid: cards 2–5 columns by width. Card shows number, status pill, session number,
-  start time, order count and running total.
-- Motion: one staggered fade-up on the home page; no other animation except the polling
-  indicator.
+## Layout
+- Public: spacious hero with an abstract Himalayan mountain illustration, raised menu sections and checkout cards; responsive sticky header and cart bar.
+- Staff: raised, icon-led sidebar on desktop; horizontal navigation on mobile. Group metrics, forms and data in reusable surfaces.
+- Platform: separate owner sign-in/setup and authenticator steps, a high-contrast console header, and a recessed navigation rail. Keep All restaurants first and Account settings separate.
+- Shared sign-in screens: raised cards, inset fields, clear primary action. Honor reduced motion.
 
-## Pages
-Public: Home (`/`), Menu (`/menu`), Checkout (`/checkout`), Order placed (`/order/:id`).
-Admin: Sign in (`/admin/login`), signup, password recovery, restaurant picker, My account, Overview, Orders, Tables & Bills (`/admin/tables`),
-Table detail (`/admin/tables/:id`), Bill (`/admin/bills/:sessionId`), Menu management,
-Sales reports, Settings.
-
-## Rules
-- Money is shown as `NPR 1,234.50`; stored as integer paisa.
-- Reserved tables are disabled in the checkout picker.
-- Closing a session requires a confirmation dialog.
-- Anti-patterns avoided: purple gradients, identical rounded card grids, Inter/Roboto.
-- Tables & Bills: compact add-table form above the grid; separated remove action with confirmation. Removed tables remain accessible for billing history.
-- Sales reports: one-day collection is the default period, based on the Nepal calendar day.
-- Sign-in opens the dashboard; the switcher lists memberships and links to full owner signup.
-- Subscription access: a simple owner payment card shows the annual price, bank QR when configured, and review status. The separate platform review screen uses the existing saffron primary and chili destructive controls with explicit confirmations.
+## Behavioral invariants
+This redesign is frontend-only. Keep URLs, role gates, MFA, data, prices, cart/checkout behavior, billing/payment review, and printable receipts intact. Keep responsive layouts and meaningful table availability colors.

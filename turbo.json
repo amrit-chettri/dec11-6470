@@ -8,6 +8,8 @@
     },
     "build": {
       "dependsOn": ["^build"],
+      "env": ["HK_WEB_SURFACE"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.env"],
       "outputs": ["dist/**", "dist-electron/**", ".expo/**"]
     },
     "lint": {

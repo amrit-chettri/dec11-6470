@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AdminLayout } from "../../components/admin-layout";
-import { Btn, Card, ErrorBox, Field, Input, Loading } from "../../components/kit";
+import { Btn, Card, ErrorBox, Field, Input, Loading, SecretField } from "../../components/kit";
 import { useAddAdmin, useAdminUsers } from "../../queries/admin-users";
 import { dateTime, errorMessage } from "../../lib/format";
 import { authClient } from "../../lib/auth";
@@ -42,9 +42,7 @@ function Admins() {
             <Field label="Name"><Input required value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></Field>
             <Field label="Phone number"><Input type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} /></Field>
             <Field label="Email (optional)"><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={120} /></Field>
-            <Field label="Temporary password (min 8 characters)">
-              <Input type="password" required minLength={8} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-            </Field>
+            <SecretField label="Temporary password (min 8 characters)" required minLength={8} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
             {add.isError && <ErrorBox message={errorMessage(add.error)} />}
             {added && <output className="block text-sm text-[var(--hk-ink)]">Added {added} as an administrator.</output>}
             <Btn type="submit" disabled={add.isPending}>{add.isPending ? "Adding…" : "Add administrator"}</Btn>
@@ -56,7 +54,7 @@ function Admins() {
           {q.isError && <div className="p-5"><ErrorBox message="Could not load administrators." onRetry={() => q.refetch()} /></div>}
           {q.data && (
             <table className="w-full text-sm">
-              <thead className="bg-[#faf5ec] text-left text-xs uppercase tracking-wide text-[var(--hk-muted)]">
+              <thead className="bg-[var(--hk-tint)] text-left text-xs uppercase tracking-wide text-[var(--hk-muted)]">
                 <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Contact</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Added</th></tr>
               </thead>
               <tbody className="divide-y divide-[var(--hk-line)]">

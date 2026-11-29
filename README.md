@@ -30,10 +30,34 @@ Secrets belong in the root `.env` file. Browser values must use the `VITE_` pref
 
 ### Data and deployment notes
 
-- Turso is the only implemented database backend. `MONGODB_URI` is not used. A MongoDB backend needs its own data access and authentication adapters, plus equivalent transaction and isolation tests.
+- **Turso is the default.** `DATABASE_BACKEND=turso` (or leaving `DATABASE_BACKEND` unset) uses the existing `DATABASE_URL` and `DATABASE_AUTH_TOKEN`. A MongoDB URI alone has no effect.
 - Apply migrations with `bun run db:migrate` from `packages/web`. Some migrations are hand-written and are newer than the Drizzle snapshot; reconcile the snapshot before using `db:generate`. Do not use `db:push` against the live database as a substitute for migrations.
 - Legacy rows and administrator memberships were assigned to restaurant `1`. Some legacy tenant columns retain `DEFAULT 1` and lack database-level foreign keys because they were added in place. Always include the tenant ID in app queries and writes. Order lines additionally have a database trigger requiring their restaurant to match the parent order.
-- Recovery and registration limits are per-process. In a multi-instance deployment, put shared limits at the ingress or use a shared rate-limit store. Phone sign-in uses a password, not ownership verification by SMS.
+- In Turso mode, recovery, registration and sign-in rate limits are per-process. In MongoDB mode, they are shared via MongoDB. Phone sign-in uses a password, not ownership verification by SMS.
+
+### Optional MongoDB backend
+
+No data is migrated, copied, or dual-written. Each server process uses one backend for all app records: users, credentials, sessions, recovery answers, restaurants, memberships, menus, settings, orders, tables, bills, subscriptions, reviewer enrollment, verification grants, payment QR/plan, and audit history. Selecting MongoDB starts a separate database with no restaurant, user, or reviewer accounts; only the default annual plan is initialized (NPR 10,000, QR and recipient unset). Existing Turso data stays in Turso.
+
+1. Prepare a dedicated MongoDB database on Atlas or a replica set/sharded cluster with transactions. MongoDB 8.0 was used for verification. A standalone `mongod` is not supported. Give the app database-scoped privileges for initialization and runtime; do not expose the URI in browser variables, source control, or logs.
+2. When you intentionally want to switch, add these to the **root `.env`**. Leave the existing Turso credentials in place. If `PUBLIC_RESTAURANT_ID` points at a legacy Turso tenant, unset it or change it to the intended MongoDB tenant after signup.
+
+   ```dotenv
+   DATABASE_BACKEND=mongodb
+   MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>/
+   MONGODB_DATABASE=himalayan_kitchen
+   ```
+
+3. From `packages/web`, run `bun run db:mongo:init` once, then restart the web process. The command is idempotent and does not change the selected backend, existing records, or Turso. A bad config, failed connection, or missing MongoDB initialization causes startup to fail rather than fall back to Turso. The Drizzle migration and legacy seed commands are Turso-only.
+4. Provision a new reviewer privately using the command below. Set the bank QR in the platform console and register restaurants at `/admin/signup`. Existing Turso logins do not carry over. To switch back, set `DATABASE_BACKEND=turso` and restart; each database retains its own data, including any activity that happened while it was selected. Don't run different backends across replicas serving the same site.
+
+From `packages/web`, use a **disposable** replica set to run the integration tests. The test creates and removes a randomly named test database:
+
+```sh
+MONGO_TEST_URI='mongodb://127.0.0.1:27017/?replicaSet=rs0' bun test src/api/database/mongo.integration.test.ts
+```
+
+MongoDB writes use transactions and a shared write fence to give cross-collection updates the same ordering as the existing SQLite writer. Benchmark write throughput for your deployment rather than assuming it matches Turso. Browser carts remain local to the browser by design, not stored server-side.
 
 ### Annual access and bank QR review
 
@@ -43,11 +67,36 @@ Secrets belong in the root `.env` file. Browser values must use the `VITE_` pref
 - The annual term starts at approval, or at the end of the current paid term for early renewals. Price and QR edits apply to new submissions; pending requests keep their submitted price. Coordinate changes with owners who may already have paid but not submitted. If their page was stale, resolve the bank credit with them before asking for any new payment. This is a manual workflow; there is no bank integration, automatic refund, recurring debit, or separate bank transfer instruction.
 - Submission, approval, rejection, termination, and plan changes are recorded in `billing_audit`. Restrict database access and backup access to trusted operators. Do not disclose bank references, reviewer credentials, or authenticator keys in support messages or logs.
 
-**Reviewer enrollment:** After applying migrations, run the command privately from `packages/web` on a trusted terminal with the intended environment configured. No reviewer is created by migration or public signup.
+**Reviewer enrollment:** After applying Turso migrations or initializing MongoDB, run the command privately from `packages/web` on a trusted terminal with the intended environment configured. No reviewer is created by migration or public signup.
 
 ```sh
-bun run provision:reviewer reviewer@example.com
+bun run provision:reviewer --invite reviewer@example.com
+bun run provision:reviewer reviewer@example.com # Terminal enrollment alternative
 bun run provision:reviewer --disable reviewer@example.com
 ```
 
-Use a dedicated, previously unused email address and a unique password (at least 16 characters). Add the displayed setup key to a TOTP authenticator (6 digits, 30 seconds) and confirm the current code. The reviewer signs in at `/platform/review` and completes MFA; review access is linked to that login session and expires after ten minutes. Use HTTPS outside local development. Keep the authenticator on a separate trusted device. The CLI's `--disable` command revokes review access and sessions. If the authenticator is lost or compromised, disable the account and provision a replacement with a new email. Plan re-enrollment when rotating `BETTER_AUTH_SECRET`, which also protects stored authenticator seeds. Password and authenticator checks reduce risk, but do not eliminate phishing, device compromise, or mistakes in manual bank reconciliation.
+For browser enrollment, share the setup code privately with the intended owner. It expires after 24 hours and is single-use; running `--invite` again replaces any outstanding code for that email. Enter it at `/platform/setup`, choose a password and add the displayed key to an authenticator. Use a dedicated, previously unused email address and a unique password (at least 16 characters). Add the displayed setup key to a TOTP authenticator (6 digits, 30 seconds) and confirm the current code. The reviewer signs in at `/platform/restaurants` and completes MFA; review access is linked to that login session and expires after ten minutes. Use HTTPS outside local development. Keep the authenticator on a separate trusted device. The CLI's `--disable` command revokes review access and sessions. If the authenticator is lost or compromised, disable the account and provision a replacement with a new email. Plan re-enrollment when rotating `BETTER_AUTH_SECRET`, which also protects stored authenticator seeds. Password and authenticator checks reduce risk, but do not eliminate phishing, device compromise, or mistakes in manual bank reconciliation.
+
+### Platform console and customer links
+
+- **Platform owner sign-in** on the staff login page opens `/platform/restaurants`. A dedicated, enrolled reviewer account with MFA is required; restaurant owners and staff cannot read platform data. After MFA, the **Account settings** tab lets the owner change their sign-in email or password by confirming their current password. Saving revokes all sessions and leaves the authenticator unchanged. The directory lists every restaurant, including signups with no payment yet. `/platform/payments` lists payment requests, with status filters and restaurant-specific history linked from the directory. Approve or reject pending payments there; a signup never unlocks without a verified bank credit.
+- In a restaurant dashboard, **Customer menu** opens `/r/:restaurantId/menu`. Share that link with customers. Its menu, checkout, tables, orders and cart use that restaurant only, and server checks block unpaid, expired and terminated restaurants. The original `/menu` and `/checkout` still serve the configured default restaurant. A customer link is public, not a staff or reviewer login.
+
+### Two-origin deployment and cutover
+
+Build and run **the same source** independently at two HTTPS origins. Use each project's assigned web port. Runable supports only one managed app preview per chat; create the console app in a separate chat. Preserve the destination project's managed files, ports and application ID when transferring the shared source. Don't publish .env files or send secrets in chat.
+
+| Setting | Customer and staff site | Owner console |
+|---|---|---|
+| `HK_WEB_SURFACE` | `restaurant` | `platform` |
+| `WEBSITE_URL` | Exact restaurant HTTPS origin | Exact console HTTPS origin |
+| Database configuration | Existing Turso config | Same existing Turso config |
+| `BETTER_AUTH_SECRET` | Existing key | The **same** existing key (for invite/TOTP encryption) |
+| `HK_PLATFORM_AUTH_SECRET` | Unset | A **different** cryptographically random key (at least 32 characters) |
+
+1. Configure each deployment's private root `.env`. Build (`bun run build`) and restart using the same surface setting. Don't reuse a frontend build from the other surface. For local integration tests, loopback HTTP is allowed. The proxy must preserve the external request authority; the API rejects mismatched hosts and cross-origin credential requests. Do not expose the internal origin directly.
+2. Bring up the new console **before** switching the restaurant. Open the console directly in a top-level browser tab at `/platform/restaurants`; strict host-only console cookies may not work embedded in another site. For new enrollment, use `/platform/setup` at the **new** address and the same unused, unexpired code. Moving to the new console does not invalidate the code or change an enrolled password or authenticator, but platform owners must sign in and verify MFA there again.
+3. Once console access is verified, switch the old site from temporary `combined` to `restaurant`, rebuild and restart. Staff cookies retain their existing name and signing key. Verify the staff login has no owner option, `/platform/*` shows no owner pages, and restaurant `/api/rpc/review/*` returns 404. On the console origin restaurant dashboards and APIs are absent; protected owner data still requires an enrolled account and current authenticator grant. No schema changes are required. Do not leave a separate combined deployment running after successful cutover.
+4. An unlisted URL is not a network access restriction. Add a separate identity-aware access policy at the console HTTPS edge if the sign-in page itself must be private. Keep the app's role validation and MFA even behind that edge.
+
+Split-origin regression tests: `bun test tests/surface.test.ts` from `packages/web`. Tests start independent processes against one disposable SQLite database and exercise invite/MFA, wrong-role sign-ins, origin and cookie isolation, the route boundaries, and payment approval across both sites.

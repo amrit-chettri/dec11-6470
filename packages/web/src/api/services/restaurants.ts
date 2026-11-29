@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "../database/query";
 import { ORPCError } from "@orpc/server";
 import type { DB } from "../database/db-type";
 import * as s from "../database/schema";

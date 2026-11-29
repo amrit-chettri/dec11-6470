@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, count, ne } from "../database/query";
 import type { DB } from "../database/db-type";
 import * as s from "../database/schema";
 import { attachItems, computeSessionBill, loadSessionOrders } from "./bills";
@@ -41,7 +41,7 @@ export async function listTableSummaries(db: DB, rid: number) {
             and(
               eq(s.orders.restaurantId, rid),
               inArray(s.orders.tableSessionId, activeIds),
-              sql`${s.orders.status} <> 'cancelled'`,
+              ne(s.orders.status, "cancelled"),
             ),
           )
           .orderBy(s.orders.createdAt, s.orders.id)
@@ -197,7 +197,7 @@ export async function listTableSessions(db: DB, rid: number, tableId: number) {
     ? await db
         .select({
           sessionId: s.orders.tableSessionId,
-          count: sql<number>`count(*)`,
+          count: count(),
         })
         .from(s.orders)
         .where(
@@ -207,7 +207,7 @@ export async function listTableSessions(db: DB, rid: number, tableId: number) {
               s.orders.tableSessionId,
               sessions.map((x) => x.id),
             ),
-            sql`${s.orders.status} <> 'cancelled'`,
+            ne(s.orders.status, "cancelled"),
           ),
         )
         .groupBy(s.orders.tableSessionId)

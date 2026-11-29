@@ -119,28 +119,90 @@
   }
 }
 
-/* Himalayan Kitchen design tokens (see design.md) */
+/* Himalayan Kitchen design tokens — see design.md. */
+@font-face {
+  font-family: Inter;
+  src: url('/fonts/inter-variable.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
 :root {
-  --hk-paper: #fbf6ee;
-  --hk-ink: #2b1d14;
-  --hk-muted: #6b5b4e;
-  --hk-saffron: #c8702a;
+  --hk-paper: #edf5ff;
+  --hk-ink: #132841;
+  --hk-muted: #4b607a;
+  --hk-blue: #2052ad;
+  --hk-blue-hover: #153f8e;
   --hk-chili: #9b2c2c;
-  --hk-line: #e6dccd;
+  --hk-line: #ccdbed;
+  --hk-tint: #f0f6ff;
+  --hk-selected: #dfedff;
+  --hk-focus-ring: #2052ad35;
+  --hk-raised: 6px 8px 20px #365c8c18, -5px -5px 15px #ffffffce, inset 0 1px 0 #ffffff;
+  --hk-inset: inset 2px 3px 8px #5276a01b, inset -2px -3px 6px #ffffffde;
 }
 body {
-  background: var(--hk-paper);
+  min-height: 100vh;
+  background: radial-gradient(ellipse at 85% 3%, #dcecff 0%, transparent 44rem), linear-gradient(155deg, #f6faff, var(--hk-paper) 28rem);
   color: var(--hk-ink);
-  font-family: "DM Sans", system-ui, sans-serif;
+  font-family: Inter, system-ui, sans-serif;
 }
-.font-display {
-  font-family: "Fraunces", Georgia, serif;
+.font-display { font-weight: 680; letter-spacing: -0.035em; }
+:where(a, button, input, select, textarea):focus-visible { outline: 2px solid var(--hk-blue); outline-offset: 3px; }
+.hk-raised {
+  background: linear-gradient(145deg, #ffffff, #f8fbff 60%, #f2f8ff);
+  border: 1px solid var(--hk-line);
+  box-shadow: var(--hk-raised);
 }
+.hk-inset {
+  background-color: var(--hk-tint);
+  border: 1px solid var(--hk-line);
+  box-shadow: var(--hk-inset);
+}
+.hk-control {
+  background-color: #f7faff;
+  border-color: #acbfd8;
+  box-shadow: var(--hk-inset);
+}
+.hk-control::placeholder { color: var(--hk-muted); }
+.hk-action {
+  background-color: var(--hk-blue);
+  color: white;
+  box-shadow: 0 4px 9px #1d4c9b29, inset 0 1px 0 #ffffff42;
+  transition: background-color 160ms ease, box-shadow 160ms ease;
+}
+.hk-action:hover { background-color: var(--hk-blue-hover); }
+.hk-action:active { box-shadow: inset 0 2px 5px #0c255955; }
+.hk-secondary {
+  background-color: #fafdff;
+  border: 1px solid var(--hk-line);
+  color: var(--hk-ink);
+  box-shadow: 2px 3px 7px #5276a01f, inset 0 1px 0 white;
+  transition: background-color 160ms ease;
+}
+.hk-secondary:hover { background-color: var(--hk-tint); }
+.hk-nav-link { color: var(--hk-muted); transition: background-color 160ms ease; }
+.hk-nav-link:hover { color: var(--hk-blue); background: #e8f1ff; }
+.hk-nav-link[aria-current="page"] { color: var(--hk-blue-hover); background: var(--hk-selected); box-shadow: var(--hk-inset); font-weight: 650; }
+.hk-cart-link[aria-current="page"], .hk-choice[aria-pressed="true"] {
+  background: var(--hk-selected);
+  border-color: var(--hk-blue);
+  color: var(--hk-blue-hover);
+  box-shadow: var(--hk-inset);
+}
+.hk-choice {
+  background: #fbfdff;
+  border: 1px solid var(--hk-line);
+  color: var(--hk-ink);
+}
+.hk-choice:hover:not(:disabled):not([aria-pressed="true"]) { background: #eaf3ff; }
+.hk-kicker { color: var(--hk-blue); font-size: .72rem; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
+.hk-hero-art { background: radial-gradient(ellipse at 70% 24%, #ffffff 0%, transparent 41%), linear-gradient(150deg, #e9f4ff 13%, #c9dfff 78%); }
+.hk-hero-art::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 1px 2px #ffffffdd; }
+@keyframes fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @media print {
-  body {
-    background: #fff;
-  }
-  .no-print {
-    display: none !important;
-  }
+  body, .hk-raised { background: #fff; }
+  .hk-raised, .hk-inset { box-shadow: none; }
+  .hk-receipt { border: 0; padding: 0; }
+  .no-print { display: none !important; }
 }

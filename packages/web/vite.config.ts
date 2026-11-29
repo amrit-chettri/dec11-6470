@@ -6,6 +6,7 @@ import runableAnalyticsPlugin from "./vite/__plugins/runable-analytics-plugin";
 import honoDevPlugin from "./vite/__plugins/hono-dev-plugin";
 import assetOptimizerPlugin from "./vite/__plugins/asset-optimizer-plugin";
 import ports from "../../__ports.cjs";
+import { parseWebSurface } from "./src/web-surface.ts";
 
 const root = path.resolve(__dirname, "../..");
 
@@ -13,12 +14,18 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, root, "");
   Object.assign(process.env, env);
 
+  const surface = parseWebSurface(env.HK_WEB_SURFACE);
   return {
+    define: { HK_WEB_SURFACE: JSON.stringify(surface) },
     // All env files live at the repo root — keep Vite's own env loading there too,
     // so packages/web/.env* files can never shadow the root .env.
     envDir: root,
     plugins: [
       honoDevPlugin(),
+      {
+        name: "himalayan-site-title",
+        transformIndexHtml: (html) => surface === "platform" ? html.replace("<title>Himalayan Kitchen</title>", "<title>Himalayan Platform Console</title>") : html,
+      },
       react(),
       runableAnalyticsPlugin(),
       tailwind(),
@@ -30,6 +37,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
+      host: true,
       port: ports.website,
       strictPort: true,
       allowedHosts: true,

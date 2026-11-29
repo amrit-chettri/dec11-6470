@@ -1,13 +1,16 @@
+import { backendFrom } from "./backend-config";
 // Creates or promotes an administrator. Credentials come from the environment,
 // never from source code:
 //   ADMIN_EMAIL=... ADMIN_PASSWORD=... [ADMIN_NAME=...] bun run seed:admin
 import { eq } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
-import { db } from "../database";
 import * as s from "./schema";
 
 // Admins created here become owners of the original restaurant (id 1).
 const RID = 1;
+
+if (backendFrom(process.env).backend !== "turso") throw new Error("Legacy seed commands are Turso-only. Use normal signup in MongoDB.");
+const { db } = await import("./__client");
 
 async function ensureOwner(userId: string) {
   await db.insert(s.restaurants).values({ id: RID, name: "Himalayan Kitchen" }).onConflictDoNothing();

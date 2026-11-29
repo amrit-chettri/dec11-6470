@@ -1,9 +1,16 @@
 import { betterAuth } from "better-auth";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { bearer, phoneNumber } from "better-auth/plugins";
 import { isValidPhone, normalizePhone } from "./services/phone";
-import { db } from "./database";
+import { authRateLimitStorage } from "./database/mongo-rate-limit";
+import { db, mongo, turso } from "./database/backend";
 import { defaultRestaurantId } from "./services/restaurants";
+import { eq } from "./database/query";
+import { user } from "./database/schema";
+import { isEnrolledReviewer } from "./services/reviewer-auth";
+import { authSecret, platformOnly, roleOnSurface, websiteOrigin, webSurface } from "./surface";
 
 // Admins sign in with phone number + password (phone-number plugin). Email + password
 // still works for accounts created before phone login. Better Auth's own sign-up
@@ -14,7 +21,11 @@ import { defaultRestaurantId } from "./services/restaurants";
 export const auth = betterAuth({
   basePath: "/api/auth",
   baseURL: process.env.WEBSITE_URL,
-  database: drizzleAdapter(db, { provider: "sqlite" }),
+  database: mongo ? mongodbAdapter(mongo.database, { client: mongo.client }) : drizzleAdapter(turso!, { provider: "sqlite" }),
+  advanced: {
+    ...(mongo ? { database: { generateId: () => crypto.randomUUID() } } : {}),
+    ...(platformOnly ? { cookiePrefix: "hk-platform", defaultCookieAttributes: { sameSite: "strict" as const } } : {}),
+  },
   emailAndPassword: { enabled: true, disableSignUp: true },
   disabledPaths: [
     "/phone-number/send-otp",
@@ -22,9 +33,19 @@ export const auth = betterAuth({
     "/phone-number/request-password-reset",
     "/phone-number/reset-password",
   ],
-  secret: process.env.BETTER_AUTH_SECRET,
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      if (!["/change-password", "/set-password", "/change-email"].includes(ctx.path)) return;
+      const current = await getSessionFromCtx(ctx);
+      if (current?.user.role === "platform_reviewer") {
+        throw new APIError("FORBIDDEN", { message: "Use Account settings in the platform console to change credentials." });
+      }
+    }),
+  },
+  secret: authSecret(),
   trustedOrigins: (request) => {
     const origin = request?.headers.get("origin");
+    if (websiteOrigin) return [websiteOrigin.origin];
     if (!origin || !request) return [];
     try {
       // Dev/preview can terminate HTTPS at a reverse proxy. Trust the browser
@@ -35,7 +56,7 @@ export const auth = betterAuth({
       return [];
     }
   },
-  rateLimit: { enabled: true, customRules: { "/sign-in/phone-number": { window: 60, max: 10 } } },
+  rateLimit: { enabled: true, ...(mongo ? { customStorage: authRateLimitStorage(mongo.database) } : {}), customRules: { "/sign-in/phone-number": { window: 60, max: 10 } } },
   user: {
     additionalFields: {
       role: { type: "string", defaultValue: "customer", input: false },
@@ -44,9 +65,16 @@ export const auth = betterAuth({
   databaseHooks: {
     session: {
       create: {
-        before: async (session) => ({
-          data: { ...session, activeRestaurantId: await defaultRestaurantId(db, session.userId) },
-        }),
+        before: async (session) => {
+          if (webSurface !== "combined") {
+            const [identity] = await db.select({ role: user.role }).from(user).where(eq(user.id, session.userId));
+            if (!identity || !roleOnSurface(identity.role) ||
+                (platformOnly && !(await isEnrolledReviewer(db, session.userId)))) {
+              throw new APIError("UNAUTHORIZED", { message: "Email or password is incorrect." });
+            }
+          }
+          return { data: { ...session, activeRestaurantId: platformOnly ? undefined : await defaultRestaurantId(db, session.userId) } };
+        },
       },
     },
   },
@@ -56,8 +84,8 @@ export const auth = betterAuth({
       activeRestaurantId: { type: "number", required: false, input: false },
     },
   },
-  plugins: [
-    bearer(),
+  plugins: platformOnly ? [] : [
+    bearer({ requireSignature: true }),
     phoneNumber({
       // Required by the plugin type; unreachable because the OTP paths are disabled.
       sendOTP: () => {

@@ -2,17 +2,24 @@
 import { Writable } from "node:stream";
 import { createInterface } from "node:readline/promises";
 import { randomBytes } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq } from "./query";
 import { createOTP } from "@better-auth/utils/otp";
 import { constantTimeEqual, hashPassword, symmetricEncrypt } from "better-auth/crypto";
 import { z } from "zod";
-import { db } from ".";
+import { db, mongo } from "./backend";
 import * as s from "./schema";
+import { assertReviewerEmailFree, issueReviewerInvite } from "../services/reviewer-credentials";
 import { reviewerEncryptionKey } from "../services/reviewer-auth";
 
 async function main() {
   const disabling = process.argv[2] === "--disable";
-  const email = z.email().parse(process.argv[disabling ? 3 : 2]?.trim().toLowerCase());
+  const inviting = process.argv[2] === "--invite";
+  const email = z.email().parse(process.argv[disabling || inviting ? 3 : 2]?.trim().toLowerCase());
+  if (inviting) {
+    const { code, expiresAt } = await issueReviewerInvite(db, email);
+    console.log(`Platform owner setup for ${email}\n\nOpen Platform owner sign-in → Set up your platform account, then enter this one-time code:\n\n${code}\n\nExpires: ${expiresAt.toISOString()} (UTC). Keep this code private. Do not share the authenticator key.`);
+    return;
+  }
   const [existing] = await db.select({ id: s.user.id }).from(s.user).where(eq(s.user.email, email));
   if (disabling) {
     if (!existing) throw new Error("Reviewer not found.");
@@ -50,6 +57,7 @@ async function main() {
     const totpCiphertext = await symmetricEncrypt({ key: reviewerEncryptionKey(), data: seed });
     const now = new Date();
     await db.transaction(async (tx) => {
+      await assertReviewerEmailFree(tx, email);
       await tx.insert(s.user).values({ id, name: "Platform reviewer", email, role: "platform_reviewer", createdAt: now, updatedAt: now });
       await tx.insert(s.account).values({ id: crypto.randomUUID(), accountId: id, providerId: "credential", userId: id, password: passwordHash, createdAt: now, updatedAt: now });
       await tx.insert(s.platformReviewers).values({ userId: id, totpCiphertext });
@@ -58,7 +66,7 @@ async function main() {
   } finally { terminal.close(); }
 }
 
-main().catch((err) => {
+main().finally(() => mongo?.client.close()).catch((err) => {
   console.error(err instanceof Error && !err.message.includes("Failed query") ? err.message : "Reviewer provisioning failed.");
   process.exitCode = 1;
 });

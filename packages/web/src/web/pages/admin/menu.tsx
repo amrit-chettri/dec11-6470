@@ -85,9 +85,9 @@ function MenuAdmin() {
       {q.isLoading && <Loading />}
       {q.isError && <div className="mt-6"><ErrorBox message={errorMessage(q.error)} onRetry={() => q.refetch()} /></div>}
       {q.data && (
-        <div className="mt-6 overflow-x-auto rounded-xl border border-[var(--hk-line)] bg-white">
+        <div className="hk-raised mt-6 overflow-x-auto rounded-xl">
           <table className="w-full text-sm">
-            <thead className="bg-[#faf5ec] text-left text-xs uppercase tracking-wide text-[var(--hk-muted)]">
+            <thead className="bg-[var(--hk-tint)] text-left text-xs uppercase tracking-wide text-[var(--hk-muted)]">
               <tr><th className="px-4 py-3">Item</th><th className="px-4 py-3">Category</th><th className="px-4 py-3 text-right">Price</th><th className="px-4 py-3">Status</th><th className="px-4 py-3"><span className="sr-only">Actions</span></th></tr>
             </thead>
             <tbody className="divide-y divide-[var(--hk-line)]">

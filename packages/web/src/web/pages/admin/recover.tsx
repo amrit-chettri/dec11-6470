@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "wouter";
 import { AccountCard, accountLink } from "../../components/admin-access";
-import { Btn, ErrorBox, Field, Input } from "../../components/kit";
+import { Btn, ErrorBox, Field, Input, SecretField } from "../../components/kit";
 import { errorMessage } from "../../lib/format";
 import { useRecoveryLookup, useRecoveryReset } from "../../queries/account";
 
@@ -38,8 +38,8 @@ export default function AdminRecover() {
           {!record ? <Field label="Phone number"><Input type="tel" required maxLength={30} autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} /></Field> : <>
             <div className="flex justify-between gap-3 text-sm"><p>{record.phone}</p><button type="button" disabled={busy} className={accountLink} onClick={() => { lookup.reset(); reset.reset(); setError(""); }}>Use a different number</button></div>
             {record.questions.map((q) => <Field key={q.id} label={q.text}><Input name={q.id} type="password" autoComplete="off" required maxLength={100} /></Field>)}
-            <Field label="New password"><Input name="newPassword" type="password" autoComplete="new-password" required minLength={8} maxLength={128} /></Field>
-            <Field label="Confirm new password"><Input name="confirm" type="password" autoComplete="new-password" required minLength={8} maxLength={128} /></Field>
+            <SecretField label="New password" name="newPassword" autoComplete="new-password" required minLength={8} maxLength={128} />
+            <SecretField label="Confirm new password" name="confirm" autoComplete="new-password" required minLength={8} maxLength={128} />
           </>}
           {error && <ErrorBox message={error} />}
           <Btn type="submit" disabled={busy}>{busy ? "Working…" : record ? "Reset password" : "Continue"}</Btn>

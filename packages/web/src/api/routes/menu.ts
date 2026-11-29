@@ -1,13 +1,13 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq } from "../database/query";
 import { base } from "../__core/app";
-import { db } from "../database";
-import { licensedPublicRestaurantId } from "../services/public-access";
+import { db } from "../database/backend";
+import { licensedPublicRestaurantId, storefrontInput } from "../services/public-access";
 import * as s from "../database/schema";
 
 /** Public menu, grouped by category. Prices are the live menu prices. */
 export const menu = {
-  list: base.handler(async () => {
-    const rid = await licensedPublicRestaurantId(db);
+  list: base.input(storefrontInput).handler(async ({ input }) => {
+    const rid = await licensedPublicRestaurantId(db, input?.restaurantId);
     const items = await db
       .select()
       .from(s.menuItems)

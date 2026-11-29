@@ -99,7 +99,7 @@ function Orders() {
                 <p className="p-5 text-sm text-[var(--hk-muted)]">No item sales in this period.</p>
               ) : (
                 <table className="w-full text-sm">
-                  <thead className="bg-[#faf5ec] text-left text-xs uppercase tracking-wide text-[var(--hk-muted)]">
+                  <thead className="bg-[var(--hk-tint)] text-left text-xs uppercase tracking-wide text-[var(--hk-muted)]">
                     <tr>
                       <th className="px-4 py-3">Item</th>
                       <th className="px-4 py-3 text-right">Qty</th>
@@ -129,9 +129,9 @@ function Orders() {
       <h2 className="font-display mt-10 text-xl font-bold">All orders</h2>
 
       {q.data && q.data.orders.length > 0 && (
-        <div className="mt-6 overflow-x-auto rounded-xl border border-[var(--hk-line)] bg-white">
+        <div className="hk-raised mt-6 overflow-x-auto rounded-xl">
           <table className="w-full text-sm">
-            <thead className="bg-[#faf5ec] text-left text-xs uppercase tracking-wide text-[var(--hk-muted)]">
+            <thead className="bg-[var(--hk-tint)] text-left text-xs uppercase tracking-wide text-[var(--hk-muted)]">
               <tr>
                 <th className="px-4 py-3">Order</th>
                 <th className="px-4 py-3">When</th>
