@@ -28,6 +28,12 @@ Secrets belong in the root `.env` file. Browser values must use the `VITE_` pref
 - **Today’s collection** in Sales Reports uses the Nepal calendar day and shows non-cancelled gross item sales, not payments received.
 - Menu items do not have an image field. Prices are stored as integer paisa; past orders retain their original prices.
 
+### Dine-in table payments
+
+- Owners can open **Add payment QR** beneath **Sales reports** to upload a restaurant bank or wallet QR and confirm the recipient name. This QR is separate from the platform subscription QR. Scan the saved preview to verify the recipient before directing customers to use it.
+- Customers can submit multiple orders at one table, then use **Return to table bill** on the menu in the same browser tab. **Finalize table bill** combines all non-cancelled orders, discounts and tax, locks the amount, and reveals the QR (or **Pay at the counter** if none is set). Takeaway is unchanged.
+- Staff still verify payment manually and close the session under **Tables & Bills**. Finalization blocks new orders, cancellations and discount changes for that session, but kitchen status updates can continue. Replacing the QR does not change a bill that is already finalized.
+
 ### Data and deployment notes
 
 - **Turso is the default.** `DATABASE_BACKEND=turso` (or leaving `DATABASE_BACKEND` unset) uses the existing `DATABASE_URL` and `DATABASE_AUTH_TOKEN`. A MongoDB URI alone has no effect.
@@ -37,7 +43,7 @@ Secrets belong in the root `.env` file. Browser values must use the `VITE_` pref
 
 ### Optional MongoDB backend
 
-No data is migrated, copied, or dual-written. Each server process uses one backend for all app records: users, credentials, sessions, recovery answers, restaurants, memberships, menus, settings, orders, tables, bills, subscriptions, reviewer enrollment, verification grants, payment QR/plan, and audit history. Selecting MongoDB starts a separate database with no restaurant, user, or reviewer accounts; only the default annual plan is initialized (NPR 10,000, QR and recipient unset). Existing Turso data stays in Turso.
+Switching the selector by itself does not copy data, and the app does not dual-write. Each server process uses one backend for all app records: users, credentials, sessions, recovery answers, restaurants, memberships, menus, settings, orders, tables, bills, subscriptions, reviewer enrollment, verification grants, payment QR/plan, and audit history. Selecting MongoDB starts a separate database with no restaurant, user, or reviewer accounts; only the default annual plan is initialized (NPR 10,000, QR and recipient unset). Existing Turso data stays in Turso.
 
 1. Prepare a dedicated MongoDB database on Atlas or a replica set/sharded cluster with transactions. MongoDB 8.0 was used for verification. A standalone `mongod` is not supported. Give the app database-scoped privileges for initialization and runtime; do not expose the URI in browser variables, source control, or logs.
 2. When you intentionally want to switch, add these to the **root `.env`**. Leave the existing Turso credentials in place. If `PUBLIC_RESTAURANT_ID` points at a legacy Turso tenant, unset it or change it to the intended MongoDB tenant after signup.
@@ -49,7 +55,9 @@ No data is migrated, copied, or dual-written. Each server process uses one backe
    ```
 
 3. From `packages/web`, run `bun run db:mongo:init` once, then restart the web process. The command is idempotent and does not change the selected backend, existing records, or Turso. A bad config, failed connection, or missing MongoDB initialization causes startup to fail rather than fall back to Turso. The Drizzle migration and legacy seed commands are Turso-only.
-4. Provision a new reviewer privately using the command below. Set the bank QR in the platform console and register restaurants at `/admin/signup`. Existing Turso logins do not carry over. To switch back, set `DATABASE_BACKEND=turso` and restart; each database retains its own data, including any activity that happened while it was selected. Don't run different backends across replicas serving the same site.
+4. For a fresh installation, provision a new reviewer privately using the command below. To carry existing users, settings, and restaurant history over, follow the migration procedure instead. Don't run different backends across replicas serving the same site.
+
+**One-time Turso migration to an initialized, unused MongoDB database:** Keep both connection configurations and the original `BETTER_AUTH_SECRET` in root `.env`. Stop all app processes writing to either database. From `packages/web`, run `bun run db:mongo:migrate-turso --source-quiesced`. It refuses to overwrite existing MongoDB app data and copies and verifies the snapshot in one MongoDB transaction. It preserves user IDs, password hashes, encrypted authenticator enrollment, plan settings, restaurant data, and payment history. Sessions, verification tokens, and MFA grants are not copied; users sign in again. Review the command output before setting `DATABASE_BACKEND=mongodb` and restarting. Leave Turso untouched as the pre-cutover snapshot. Switching back to Turso does not replay MongoDB activity; reconcile any new writes first.
 
 From `packages/web`, use a **disposable** replica set to run the integration tests. The test creates and removes a randomly named test database:
 
@@ -90,7 +98,7 @@ Build and run **the same source** independently at two HTTPS origins. Use each p
 |---|---|---|
 | `HK_WEB_SURFACE` | `restaurant` | `platform` |
 | `WEBSITE_URL` | Exact restaurant HTTPS origin | Exact console HTTPS origin |
-| Database configuration | Existing Turso config | Same existing Turso config |
+| Database configuration | Selected live backend and connection settings | Same selected backend and connection settings |
 | `BETTER_AUTH_SECRET` | Existing key | The **same** existing key (for invite/TOTP encryption) |
 | `HK_PLATFORM_AUTH_SECRET` | Unset | A **different** cryptographically random key (at least 32 characters) |
 

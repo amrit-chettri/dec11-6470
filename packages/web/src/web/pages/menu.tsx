@@ -1,7 +1,8 @@
-import { ArrowRight, Utensils } from "lucide-react";
-import { useStorefrontId, storefrontCheckout } from "../lib/storefront";
+import { ArrowRight, ReceiptText, Utensils } from "lucide-react";
+import { useStorefrontId, storefrontCheckout, storefrontOrder } from "../lib/storefront";
 import { PublicLayout } from "../components/public-layout";
 import { Btn, Empty, ErrorBox, Loading, money } from "../components/kit";
+import { readTableReceipt } from "../lib/table-receipt";
 import { useCart } from "../lib/cart";
 import { useMenu } from "../queries/public";
 import { Link } from "wouter";
@@ -9,6 +10,7 @@ import { Link } from "wouter";
 function Menu() {
   const restaurantId = useStorefrontId();
   const menu = useMenu();
+  const receipt = readTableReceipt(restaurantId);
   const current = useCart();
   const qtyOf = (id: number) => current.lines.find((l) => l.menuItemId === id)?.quantity ?? 0;
 
@@ -22,7 +24,12 @@ function Menu() {
   return (
     <PublicLayout>
       <p className="hk-kicker mb-2">Order online</p>
-      <h1 className="font-display text-4xl sm:text-5xl">Menu</h1>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="font-display text-4xl sm:text-5xl">Menu</h1>
+        {receipt && <Link href={storefrontOrder(receipt.orderId, restaurantId)} className="hk-secondary inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold">
+          <ReceiptText size={17} aria-hidden="true" /> Return to table bill
+        </Link>}
+      </div>
       {menu.isLoading && <Loading />}
       {menu.isError && <ErrorBox message="Could not load the menu." onRetry={() => menu.refetch()} />}
       {menu.data && menu.data.length === 0 && <Empty title="The menu is empty" />}

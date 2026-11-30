@@ -4,7 +4,7 @@ import { Link, useLocation } from "wouter";
 import { authClient } from "../lib/auth";
 import { Btn } from "./kit";
 import { useCurrentRestaurant } from "../queries/restaurants";
-import { ChartNoAxesColumn, ClipboardList, LayoutDashboard, Mountain, Settings, Table2, Users, UtensilsCrossed } from "lucide-react";
+import { ChartNoAxesColumn, ClipboardList, LayoutDashboard, Mountain, QrCode, Settings, Table2, Users, UtensilsCrossed } from "lucide-react";
 
 const NAV = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
@@ -12,6 +12,7 @@ const NAV = [
   { href: "/admin/tables", label: "Tables & Bills", icon: Table2 },
   { href: "/admin/menu", label: "Menu", icon: UtensilsCrossed },
   { href: "/admin/reports", label: "Sales reports", icon: ChartNoAxesColumn },
+  { href: "/admin/payment-qr", label: "Add payment QR", icon: QrCode, ownerOnly: true },
   { href: "/admin/admins", label: "Admins", icon: Users },
   { href: "/admin/settings", label: "Settings", icon: Settings },
 ];
@@ -33,7 +34,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
           <Link href="/admin/restaurants" className="text-xs font-semibold text-[var(--hk-blue)] hover:underline md:mt-3 md:inline-block">Switch restaurant</Link>
         </div>
         <nav aria-label="Staff workspace" className="mx-3 flex shrink-0 gap-1 overflow-x-auto rounded-xl px-1 py-1.5 md:flex-col">
-          {NAV.map((n) => {
+          {NAV.filter((n) => !n.ownerOnly || restaurant?.role === "owner").map((n) => {
             const active = n.exact ? location === n.href : location.startsWith(n.href);
             return (
               <Link

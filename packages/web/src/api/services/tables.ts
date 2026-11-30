@@ -4,6 +4,7 @@ import type { DB } from "../database/db-type";
 import * as s from "../database/schema";
 import { attachItems, computeSessionBill, loadSessionOrders } from "./bills";
 import { calculateBill } from "./money";
+import { assertBillEditable, getFinalizedBill } from "./table-payment";
 import { getSettings } from "./restaurants";
 
 export type TableStatus = (typeof s.TABLE_STATUSES)[number];
@@ -31,6 +32,9 @@ export async function listTableSummaries(db: DB, rid: number) {
         )
     : [];
   const sessionById = new Map(sessions.map((x) => [x.id, x]));
+  const finalTotals = activeIds.length ? await db.select({ id: s.finalizedTableBills.sessionId, total: s.finalizedTableBills.totalCents })
+    .from(s.finalizedTableBills).where(and(eq(s.finalizedTableBills.restaurantId, rid), inArray(s.finalizedTableBills.sessionId, activeIds))) : [];
+  const totalById = new Map(finalTotals.map(({ id, total }) => [id, total]));
 
   const orders = activeIds.length
     ? (
@@ -79,7 +83,7 @@ export async function listTableSummaries(db: DB, rid: number) {
             orderCount: sessionOrders.length,
             itemCount: sessionOrders.reduce((n, o) => n + o.itemCount, 0),
             firstOrderAt: sessionOrders[0]?.createdAt ?? session.startedAt,
-            totalCents: bill!.totalCents,
+            totalCents: totalById.get(session.id) ?? bill!.totalCents,
           }
         : null,
     };
@@ -93,13 +97,19 @@ export async function listCheckoutTables(db: DB, rid: number) {
       id: s.restaurantTables.id,
       tableNumber: s.restaurantTables.tableNumber,
       status: s.restaurantTables.status,
+      activeSessionId: s.restaurantTables.activeSessionId,
     })
     .from(s.restaurantTables)
     .where(and(eq(s.restaurantTables.restaurantId, rid), isNull(s.restaurantTables.archivedAt)))
     .orderBy(s.restaurantTables.tableNumber);
-  return tables.map((t) => ({
+  const ids = tables.flatMap((t) => t.activeSessionId === null ? [] : [t.activeSessionId]);
+  const locked = ids.length ? await db.select({ id: s.finalizedTableBills.sessionId }).from(s.finalizedTableBills)
+    .where(and(eq(s.finalizedTableBills.restaurantId, rid), inArray(s.finalizedTableBills.sessionId, ids))) : [];
+  const final = new Set(locked.map((row) => row.id));
+  return tables.map(({ activeSessionId, ...t }) => ({
     ...t,
-    selectable: t.status !== "reserved",
+    finalized: activeSessionId !== null && final.has(activeSessionId),
+    selectable: t.status !== "reserved" && (activeSessionId === null || !final.has(activeSessionId)),
   }));
 }
 
@@ -240,9 +250,15 @@ export async function getSessionDetail(db: DB, rid: number, sessionId: number) {
   const table = await getTable(db, rid, session.tableId);
   const settings = await getSettings(db, rid);
   const allOrders = await loadSessionOrders(db, rid, sessionId, { includeCancelled: true });
+  const final = await getFinalizedBill(db, rid, sessionId);
 
   let bill;
-  if (session.sessionStatus === "closed") {
+  if (final) {
+    const { subtotalCents, discountCents, taxableCents, taxCents, totalCents, taxRateBps } = final;
+    const orders = allOrders.filter((order) => order.status !== "cancelled");
+    bill = { subtotalCents, discountCents, taxableCents, taxCents, totalCents, taxRateBps,
+      orderCount: orders.length, itemCount: orders.reduce((n, order) => n + order.itemCount, 0) };
+  } else if (session.sessionStatus === "closed") {
     // Closed sessions show the snapshot taken at close time. It never changes afterwards.
     const billable = allOrders.filter((o) => o.status !== "cancelled");
     bill = {
@@ -273,7 +289,8 @@ export async function getSessionDetail(db: DB, rid: number, sessionId: number) {
   return {
     session,
     table,
-    currency: settings.currency,
+    currency: final?.currency ?? settings.currency,
+    finalized: !!final,
     restaurant: { name: settings.name, tagline: settings.tagline, address: settings.address, phone: settings.phone },
     orders: allOrders,
     bill,
@@ -292,7 +309,10 @@ export async function closeSession(db: DB, rid: number, sessionId: number) {
       throw new ORPCError("CONFLICT", { message: "This session is already closed" });
     }
 
-    const bill = await computeSessionBill(tx, rid, session);
+    const live = await computeSessionBill(tx, rid, session);
+    const final = await getFinalizedBill(tx, rid, sessionId);
+    const bill = final ? { ...live, subtotalCents: final.subtotalCents, discountCents: final.discountCents, taxableCents: final.taxableCents,
+      taxCents: final.taxCents, totalCents: final.totalCents, taxRateBps: final.taxRateBps } : live;
     const closedAt = now();
     const closed = await tx
       .update(s.tableSessions)
@@ -342,6 +362,7 @@ export async function setSessionDiscount(
     if (session.sessionStatus !== "active") {
       throw new ORPCError("CONFLICT", { message: "Discounts can only change on an active session" });
     }
+    await assertBillEditable(tx, rid, session.id);
     const bill = await computeSessionBill(tx, rid, session);
     if (input.discountCents > bill.subtotalCents) {
       throw new ORPCError("BAD_REQUEST", {

@@ -10,6 +10,7 @@ import { adminTables, adminSessions } from "./routes/admin-tables";
 import { adminOrders } from "./routes/admin-orders";
 import { adminMenu } from "./routes/admin-menu";
 import { adminReports } from "./routes/admin-reports";
+import { adminPaymentQr } from "./routes/admin-payment-qr";
 import { adminSettings } from "./routes/admin-settings";
 import { adminUsers } from "./routes/admin-users";
 import { account } from "./routes/account";
@@ -36,6 +37,7 @@ const restaurantRouter = {
     menu: adminMenu,
     reports: adminReports,
     settings: adminSettings,
+    paymentQr: adminPaymentQr,
     users: adminUsers,
   },
 };

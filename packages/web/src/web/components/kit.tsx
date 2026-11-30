@@ -1,5 +1,5 @@
 import { Eye, EyeOff } from "lucide-react";
-import { useEffect, useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 import { cn } from "../lib/utils";
 
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -144,20 +144,25 @@ export function Empty({ title, hint }: { title: string; hint?: string }) {
 }
 
 export function Modal({ open, title, children, onClose }: { open: boolean; title: string; children: ReactNode; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+    const node = dialog.current;
+    if (!node || !open) return;
+    if (!node.open) node.showModal();
+    return () => { if (node.open) node.close(); };
+  }, [open]);
   if (!open) return null;
   return (
-    <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[var(--hk-ink)]/40 p-4">
-      <div className="hk-raised max-h-[90vh] w-full max-w-md overflow-auto rounded-2xl p-6">
-        <h2 className="font-display text-xl">{title}</h2>
-        <div className="mt-3">{children}</div>
-      </div>
-    </div>
+    <dialog
+      ref={dialog}
+      aria-labelledby={titleId}
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      className="hk-raised no-print m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-auto rounded-2xl p-6 text-[var(--hk-ink)] backdrop:bg-[var(--hk-ink)]/40"
+    >
+      <h2 id={titleId} className="font-display text-xl">{title}</h2>
+      <div className="mt-3">{children}</div>
+    </dialog>
   );
 }
 

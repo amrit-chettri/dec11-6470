@@ -9,6 +9,7 @@ import { eq } from "drizzle-orm";
 import * as s from "../database/schema";
 import type { DB } from "../database/db-type";
 import { listOrders, placeOrder, updateOrderStatus } from "./orders";
+import { customerTableBill, tableReceipt } from "./table-payment";
 import {
   closeSession,
   createTable,
@@ -327,4 +328,23 @@ test("removing a table preserves bills, blocks stale checkout, and allows re-add
   expect(restored.status).toBe("available");
   const next = await order();
   expect((await getSessionDetail(db, RID, next.tableSessionId!)).session.sessionNumber).toBe(2);
+});
+
+
+test("SQLite finalization without a payment QR locks the bill until close", async () => {
+  const priorSecret = process.env.BETTER_AUTH_SECRET;
+  process.env.BETTER_AUTH_SECRET = "Local-only-billing-test-secret-with-enough-length";
+  try {
+    const table = await createTable(db, RID, { tableNumber: 651 });
+    const order = await placeOrder(db, RID, { orderType: "dine_in", customerName: "Guest", customerPhone: "", notes: "", tableId: table.id, items: [{ menuItemId: teaId, quantity: 1, specialInstructions: "" }] });
+    const receipt = tableReceipt(RID, order.orderId);
+    expect(await customerTableBill(db, RID, order.orderId, receipt, false)).toMatchObject({ state: "open" });
+    expect(await customerTableBill(db, RID, order.orderId, receipt, true)).toMatchObject({ state: "finalized", totalCents: 8000, qrPng: null });
+    await expect(setSessionDiscount(db, RID, { sessionId: order.tableSessionId!, discountCents: 100 })).rejects.toThrow(/finalized/);
+    expect((await closeSession(db, RID, order.tableSessionId!)).totalCents).toBe(8000);
+    expect(await customerTableBill(db, RID, order.orderId, receipt, false)).toMatchObject({ state: "closed" });
+  } finally {
+    if (priorSecret === undefined) delete process.env.BETTER_AUTH_SECRET;
+    else process.env.BETTER_AUTH_SECRET = priorSecret;
+  }
 });

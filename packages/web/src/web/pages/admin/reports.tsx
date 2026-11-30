@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { Link } from "wouter";
+import { QrCode } from "lucide-react";
+import { useCurrentRestaurant } from "../../queries/restaurants";
 import { AdminLayout } from "../../components/admin-layout";
 import { Btn, Card, ErrorBox, Loading, money, Select } from "../../components/kit";
 import { useSales } from "../../queries/admin-reports";
@@ -7,6 +10,7 @@ import { errorMessage } from "../../lib/format";
 function Reports() {
   const [days, setDays] = useState(1);
   const q = useSales(days);
+  const { data: restaurant } = useCurrentRestaurant();
   const d = q.data;
   const maxDay = Math.max(1, ...(d?.days.map((x) => x.grossCents) ?? [1]));
 
@@ -63,6 +67,15 @@ function Reports() {
             )}
           </Card>
         </div>
+      )}
+      {restaurant?.role === "owner" && (
+        <Card className="mt-6 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="font-display text-xl">Dine-in payments</h2>
+            <p className="mt-1 text-sm text-[var(--hk-muted)]">Show your restaurant’s payment QR after a guest finalizes their table bill.</p>
+          </div>
+          <Link href="/admin/payment-qr" className="hk-secondary inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold"><QrCode size={16} aria-hidden="true" /> Add payment QR</Link>
+        </Card>
       )}
     </AdminLayout>
   );

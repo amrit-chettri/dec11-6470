@@ -17,7 +17,8 @@
     "seed": "bun --env-file=../../.env src/api/database/seed.ts",
     "seed:admin": "bun --env-file=../../.env src/api/database/seed-admin.ts",
     "provision:reviewer": "bun --env-file=../../.env src/api/database/provision-reviewer.ts",
-    "db:mongo:init": "bun --env-file=../../.env src/api/database/init-mongo.ts"
+    "db:mongo:init": "bun --env-file=../../.env src/api/database/init-mongo.ts",
+    "db:mongo:migrate-turso": "bun --env-file=../../.env src/api/database/migrate-turso-to-mongo.ts"
   },
   "dependencies": {
     "@better-auth/mongo-adapter": "1.6.19",

@@ -3,6 +3,7 @@ import { and, desc, eq, gte, inArray, isNull, ne } from "../database/query";
 import type { DB } from "../database/db-type";
 import * as s from "../database/schema";
 import { attachItems } from "./bills";
+import { assertBillEditable } from "./table-payment";
 import { getSettings } from "./restaurants";
 
 export type OrderType = (typeof s.ORDER_TYPES)[number];
@@ -136,6 +137,7 @@ async function placeOrderOnce(db: DB, rid: number, input: PlaceOrderInput) {
             message: "Table session is out of date. Please try again.",
           });
         }
+        await assertBillEditable(tx, rid, session.id);
         await tx
           .update(s.restaurantTables)
           .set({ status: "occupied", updatedAt: new Date() })
@@ -205,6 +207,7 @@ export async function updateOrderStatus(
         });
       }
     }
+    if (input.status === "cancelled" && order.tableSessionId !== null) await assertBillEditable(tx, rid, order.tableSessionId);
     if (!TRANSITIONS[order.status].includes(input.status)) {
       throw new ORPCError("CONFLICT", {
         message: `Cannot move an order from ${order.status} to ${input.status}`,

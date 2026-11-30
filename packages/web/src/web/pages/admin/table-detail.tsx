@@ -108,7 +108,7 @@ function TableDetail() {
                       </ul>
                       {NEXT[s].length > 0 && (
                         <div className="mt-3 flex flex-wrap gap-2">
-                          {NEXT[s].map((n) => (
+                          {NEXT[s].filter((n) => !current.finalized || n !== "cancelled").map((n) => (
                             <Btn key={n} size="sm" variant={n === "cancelled" ? "danger" : "secondary"} disabled={updateOrder.isPending} onClick={() => updateOrder.mutate({ orderId: o.id, status: n })}>
                               Mark {n}
                             </Btn>
@@ -125,6 +125,10 @@ function TableDetail() {
           <aside className="space-y-6">
             <Card>
               <h2 className="font-display text-xl">Combined bill</h2>
+              {current.finalized && <div className="mt-3 space-y-1">
+                <StatusBadge tone="warn">Finalized by customer</StatusBadge>
+                <p className="text-sm text-[var(--hk-muted)]">Verify payment before closing the session.</p>
+              </div>}
               <dl className="mt-3 space-y-2 text-sm">
                 <Row label="Subtotal" value={money(current.bill.subtotalCents, current.currency)} />
                 <Row label="Discount" value={`− ${money(current.bill.discountCents, current.currency)}`} />
@@ -134,7 +138,7 @@ function TableDetail() {
                   <dd className="tabular-nums">{money(current.bill.totalCents, current.currency)}</dd>
                 </div>
               </dl>
-              <form
+              {!current.finalized && <form
                 className="mt-5 border-t border-[var(--hk-line)] pt-4"
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -150,7 +154,7 @@ function TableDetail() {
                     <Btn type="submit" variant="secondary" disabled={setDiscount.isPending || discountInput === ""}>Apply</Btn>
                   </div>
                 </label>
-              </form>
+              </form>}
             </Card>
           </aside>
         </div>
@@ -175,14 +179,15 @@ function TableDetail() {
         )}
       </section>
 
-      <Modal open={confirmClose} title="Close this session?" onClose={() => setConfirmClose(false)}>
+      <Modal open={confirmClose} title="Close this session?" onClose={() => { if (!closeSession.isPending) setConfirmClose(false); }}>
         <p className="text-sm text-[var(--hk-muted)]">
-          The bill ({money(current?.bill.totalCents ?? 0, current?.currency)}) is locked and table {table.tableNumber} becomes available.
+          {current?.finalized ? "Confirm you’ve verified payment before closing. " : ""}
+          Closing records the final bill ({money(current?.bill.totalCents ?? 0, current?.currency)}) and makes table {table.tableNumber} available.
           Orders stay on record. This cannot be undone.
         </p>
         {closeSession.isError && <div className="mt-3"><ErrorBox message={errorMessage(closeSession.error)} /></div>}
         <div className="mt-6 flex justify-end gap-2">
-          <Btn variant="secondary" onClick={() => setConfirmClose(false)}>Cancel</Btn>
+          <Btn variant="secondary" disabled={closeSession.isPending} onClick={() => setConfirmClose(false)}>Cancel</Btn>
           <Btn
             variant="danger"
             disabled={closeSession.isPending || !current}

@@ -329,3 +329,23 @@ export const billingAudit = sqliteTable("billing_audit", {
   detail: text("detail").notNull(),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 }, (t) => [index("billing_audit_restaurant_idx").on(t.restaurantId, t.createdAt)]);
+
+export const restaurantPaymentQr = sqliteTable("restaurant_payment_qr", {
+  restaurantId: integer("restaurant_id").primaryKey().references(() => restaurants.id, { onDelete: "cascade" }),
+  recipientName: text("recipient_name").notNull(),
+  qrPng: text("qr_png").notNull(),
+});
+
+export const finalizedTableBills = sqliteTable("finalized_table_bills", {
+  sessionId: integer("session_id").primaryKey().references(() => tableSessions.id),
+  restaurantId: integer("restaurant_id").notNull().references(() => restaurants.id),
+  subtotalCents: money("subtotal_cents").notNull(),
+  discountCents: money("discount_cents").notNull(),
+  taxableCents: money("taxable_cents").notNull(),
+  taxCents: money("tax_cents").notNull(),
+  totalCents: money("total_cents").notNull(),
+  taxRateBps: integer("tax_rate_bps").notNull(),
+  currency: text("currency").notNull(),
+  recipientName: text("recipient_name"),
+  qrPng: text("qr_png"),
+}, (t) => [index("finalized_table_bills_restaurant_idx").on(t.restaurantId, t.sessionId)]);

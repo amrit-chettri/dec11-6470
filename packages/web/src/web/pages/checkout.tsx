@@ -5,6 +5,7 @@ import { PublicLayout } from "../components/public-layout";
 import { Btn, Card, ErrorBox, Field, Input, Loading, money, TableStatusPill } from "../components/kit";
 import { useCart } from "../lib/cart";
 import { useCheckoutTables, usePlaceOrder } from "../queries/public";
+import { saveTableReceipt } from "../lib/table-receipt";
 import { errorMessage } from "../lib/format";
 
 function Checkout() {
@@ -25,6 +26,7 @@ function Checkout() {
     if (!customerName.trim()) next.customerName = "Please enter your name";
     if (current.lines.length === 0) next.items = "Your cart is empty";
     if (orderType === "dine_in" && !tableId) next.tableId = "Choose a table";
+    if (orderType === "dine_in" && tables.data?.some((t) => t.id === tableId && !t.selectable)) next.tableId = "Choose an open table or ask restaurant staff";
     setErrors(next);
     if (Object.keys(next).length) return;
     try {
@@ -37,6 +39,7 @@ function Checkout() {
         tableId: orderType === "dine_in" ? Number(tableId) : null,
         items: current.lines.map((l) => ({ menuItemId: l.menuItemId, quantity: l.quantity, specialInstructions: "" })),
       });
+      if (result.receipt) saveTableReceipt(restaurantId, { orderId: result.orderId, receipt: result.receipt, tableNumber: result.tableNumber, subtotalCents: result.subtotalCents });
       current.clear();
       navigate(`${storefrontOrder(result.orderId, restaurantId)}?table=${result.tableNumber ?? ""}&total=${result.subtotalCents}`);
     } catch (e) {
@@ -110,10 +113,10 @@ function Checkout() {
                           disabled={!t.selectable}
                           onClick={() => setTableId(t.id)}
                           className="hk-choice min-w-0 rounded-lg px-1 py-2 text-sm font-semibold tabular-nums [overflow-wrap:anywhere] disabled:cursor-not-allowed disabled:opacity-60"
-                          title={t.selectable ? undefined : "This table is reserved"}
+                          title={t.finalized ? "This table bill is finalized" : t.selectable ? undefined : "This table is reserved"}
                         >
                           {t.tableNumber}
-                          {!t.selectable && <span className="block text-[10px] font-normal">Reserved</span>}
+                          {!t.selectable && <span className="block text-[10px] font-normal">{t.finalized ? "Finalized" : "Reserved"}</span>}
                         </button>
                       ))}
                     </div>

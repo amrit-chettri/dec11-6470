@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Db, MongoClient } from "mongodb";
+import sharp from "sharp";
 import { createOTP } from "@better-auth/utils/otp";
 import { hashPassword, symmetricEncrypt } from "better-auth/crypto";
 import { mongoLimiter } from "./mongo-rate-limit";
@@ -155,6 +156,63 @@ describe.skipIf(!uri)("MongoDB replica-set contract", () => {
     expect((await admin("tables/create", { tableNumber: 12 })).id).toBe(table.id);
     expect((await admin("tables/get", { id: table.id })).sessions[0].orderCount).toBe(4);
     await rpc("checkout/placeOrder", { ...input, restaurantId: other }, undefined, undefined, 403);
+  }, 20_000);
+
+  test("owner QR is tenant-scoped and only appears on a finalized combined table bill", async () => {
+    const admin = (path: string, input?: unknown, status = 200) => rpc(`admin/${path}`, input, owner, rid, status);
+    const guest = (path: string, input: unknown, status = 200) => rpc(`checkout/${path}`, input, undefined, undefined, status);
+    const staff = await login("phone-number", { phoneNumber: "+15550007704", password });
+    await db.update(s.restaurantAccess).set({ paidUntil: new Date(Date.now() + 86_400_000) }).where(eq(s.restaurantAccess.restaurantId, other));
+    const otherOwner = await login("phone-number", { phoneNumber: "+15550007702", password });
+    const image = (await sharp({ create: { width: 160, height: 160, channels: 3, background: "white" } }).png().toBuffer()).toString("base64");
+    const qrInput = { recipientName: "Restaurant bank", image };
+    for (const [action, input] of [["get", undefined], ["save", qrInput], ["remove", undefined]] as const) {
+      await rpc(`admin/paymentQr/${action}`, input, undefined, undefined, 401);
+      await rpc(`admin/paymentQr/${action}`, input, staff, rid, 403);
+    }
+    await admin("paymentQr/save", { ...qrInput, image: "not-a-raster" }, 400);
+    expect(await admin("paymentQr/get")).toBeNull();
+    const qr = await admin("paymentQr/save", qrInput);
+    expect(qr.recipientName).toBe(qrInput.recipientName);
+    expect(await admin("paymentQr/get")).toEqual(qr);
+    expect(await rpc("admin/paymentQr/get", undefined, otherOwner, other)).toBeNull();
+
+    const item = await admin("menu/create", { name: "Test Mocha", category: "Coffee", priceCents: 5000 });
+    const table = await admin("tables/create", { tableNumber: 81 });
+    const placement = { restaurantId: rid, tableId: table.id, orderType: "dine_in", customerName: "Local QA", items: [{ menuItemId: item.id, quantity: 1 }] };
+    const one = await guest("placeOrder", placement);
+    const two = await guest("placeOrder", { ...placement, items: [{ menuItemId: item.id, quantity: 2 }] });
+    const takeaway = await guest("placeOrder", { ...placement, orderType: "takeaway" });
+    expect(takeaway.receipt).toBeNull();
+    expect(one).not.toHaveProperty("qrPng");
+    const receiptOne = { restaurantId: rid, orderId: one.orderId, receipt: one.receipt };
+    const receiptTwo = { restaurantId: rid, orderId: two.orderId, receipt: two.receipt };
+    await guest("tableBill", { ...receiptOne, receipt: "a".repeat(43) }, 404);
+    await guest("finalizeTableBill", { ...receiptOne, receipt: two.receipt }, 404);
+    await guest("tableBill", { ...receiptOne, restaurantId: other }, 404);
+    expect(await guest("tableBill", receiptOne)).toEqual({ state: "open", billNumber: expect.any(Number), tableNumber: 81 });
+    expect(await guest("tableBill", receiptTwo)).not.toHaveProperty("qrPng");
+    expect((await guest("tables", { restaurantId: rid })).find((t: { id: number }) => t.id === table.id)).toEqual({ id: table.id, tableNumber: 81, status: "occupied", finalized: false, selectable: true });
+    const { current } = await admin("tables/get", { id: table.id });
+    await admin("sessions/setDiscount", { id: current.session.id, discountCents: 1000 });
+    const [bill, concurrent] = await Promise.all([guest("finalizeTableBill", receiptTwo), guest("finalizeTableBill", receiptOne)]);
+    expect(bill).toMatchObject({ state: "finalized", billNumber: current.session.id, tableNumber: 81, totalCents: 15400, currency: "NPR", ...qr });
+    expect(concurrent).toEqual(bill);
+    expect(await guest("tableBill", receiptOne)).toEqual(bill);
+    expect((await guest("tables", { restaurantId: rid })).find((t: { id: number }) => t.id === table.id)).toMatchObject({ status: "occupied", finalized: true, selectable: false });
+    await guest("placeOrder", placement, 409);
+    await admin("sessions/setDiscount", { id: current.session.id, discountCents: 0 }, 409);
+    await admin("orders/updateStatus", { orderId: two.orderId, status: "cancelled" }, 409);
+    await admin("orders/updateStatus", { orderId: two.orderId, status: "preparing" });
+    await admin("paymentQr/save", { ...qrInput, recipientName: "New bank" });
+    await admin("paymentQr/remove");
+    expect(await admin("paymentQr/get")).toBeNull();
+    await admin("settings/update", { name: "Updated restaurant", taxRateBps: 0 });
+    expect(await guest("tableBill", receiptTwo)).toEqual(bill);
+    expect((await admin("sessions/close", { id: current.session.id })).totalCents).toBe(15400);
+    expect(await guest("tableBill", receiptOne)).toEqual({ state: "closed", billNumber: current.session.id, tableNumber: 81 });
+    const next = await guest("placeOrder", placement);
+    expect(await guest("finalizeTableBill", { restaurantId: rid, orderId: next.orderId, receipt: next.receipt })).toMatchObject({ state: "finalized", totalCents: 5000, qrPng: null, recipientName: null });
   }, 20_000);
 
   test("rollback spans multiple collections, durable rate limits, and recovery revokes previous sessions", async () => {

@@ -17,6 +17,7 @@ import TableDetail from "./pages/admin/table-detail";
 import Bill from "./pages/admin/bill";
 import MenuAdmin from "./pages/admin/menu";
 import Reports from "./pages/admin/reports";
+import PaymentQr from "./pages/admin/payment-qr";
 import Settings from "./pages/admin/settings";
 import Admins from "./pages/admin/admins";
 
@@ -44,6 +45,7 @@ export default function RestaurantRoutes() {
     <Route path="/admin/bills/:sessionId"><AdminAccess requireRestaurant><Bill /></AdminAccess></Route>
     <Route path="/admin/menu"><AdminAccess requireRestaurant><MenuAdmin /></AdminAccess></Route>
     <Route path="/admin/reports"><AdminAccess requireRestaurant><Reports /></AdminAccess></Route>
+    <Route path="/admin/payment-qr"><AdminAccess requireRestaurant><PaymentQr /></AdminAccess></Route>
     <Route path="/admin/settings"><AdminAccess requireRestaurant><Settings /></AdminAccess></Route>
     <Route path="/admin/admins"><AdminAccess requireRestaurant><Admins /></AdminAccess></Route>
     <NotFound />
