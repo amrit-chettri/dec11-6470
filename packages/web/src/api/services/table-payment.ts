@@ -4,6 +4,7 @@ import type { DB } from "../database/db-type";
 import { and, eq } from "../database/query";
 import * as s from "../database/schema";
 import { computeSessionBill } from "./bills";
+import { getActiveQrId, getPaymentQr } from "./restaurant-payment-qr";
 import { getSettings } from "./restaurants";
 
 /** Receipt capability, issued only to the browser that submitted a dine-in order. */
@@ -44,18 +45,17 @@ export async function customerTableBill(db: DB, rid: number, orderId: number, re
     if (!snapshot && finalize) {
       const bill = await computeSessionBill(tx, rid, session);
       if (!bill.orderCount) throw new ORPCError("CONFLICT", { message: "There are no orders to finalize on this table." });
-      const [payment] = await tx.select().from(s.restaurantPaymentQr).where(eq(s.restaurantPaymentQr.restaurantId, rid));
       const { currency } = await getSettings(tx, rid);
       const { subtotalCents, discountCents, taxableCents, taxCents, totalCents, taxRateBps } = bill;
       [snapshot] = await tx.insert(s.finalizedTableBills).values({
         sessionId: session.id, restaurantId: rid, subtotalCents, discountCents, taxableCents, taxCents, totalCents, taxRateBps, currency,
-        recipientName: totalCents > 0 ? payment?.recipientName ?? null : null,
-        qrPng: totalCents > 0 ? payment?.qrPng ?? null : null,
+        qrVersionId: totalCents > 0 ? await getActiveQrId(tx, rid) : null,
       }).returning();
     }
     if (!snapshot) return { state: "open" as const, ...reference };
-    const { totalCents, currency, recipientName, qrPng } = snapshot;
-    return { state: "finalized" as const, ...reference, totalCents, currency, recipientName, qrPng };
+    const { totalCents, currency, qrVersionId } = snapshot;
+    const payment = await getPaymentQr(tx, rid, qrVersionId);
+    return { state: "finalized" as const, ...reference, totalCents, currency, recipientName: payment?.recipientName ?? null, qrPng: payment?.qrPng ?? null };
   };
   return finalize ? db.transaction(load) : load(db);
 }

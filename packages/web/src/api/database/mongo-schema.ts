@@ -6,9 +6,9 @@ import * as schema from "./schema";
 export const META = "storage_metadata";
 export const COUNTERS = "storage_counters";
 export const LIMITS = "form_rate_limits";
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 const authCollections = new Set(["user", "session", "account", "verification"]);
-const sequences = new Set(["restaurants", "restaurant_memberships", "security_answers", "menu_items", "restaurant_tables", "table_sessions", "orders", "order_items"]);
+const sequences = new Set(["restaurants", "restaurant_memberships", "security_answers", "menu_items", "restaurant_tables", "table_sessions", "orders", "order_items", "restaurant_payment_qr_versions"]);
 
 export function field(column: Column) {
   const key = Object.entries(getTableColumns(column.table)).find(([, c]) => c === column)?.[0];

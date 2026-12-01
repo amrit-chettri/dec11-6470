@@ -1,6 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Db, MongoClient } from "mongodb";
 import sharp from "sharp";
+import { createClient } from "@libsql/client";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { importMongoToTurso } from "./mongo-turso-import";
 import { createOTP } from "@better-auth/utils/otp";
 import { hashPassword, symmetricEncrypt } from "better-auth/crypto";
 import { mongoLimiter } from "./mongo-rate-limit";
@@ -24,6 +29,9 @@ let owner = "";
 let reviewer = "";
 let rid = 0;
 let other = 0;
+let originalOtp: string;
+let archivedQr: { recipientName: string; qrPng: string };
+let migratedReceipt: { restaurantId: number; orderId: number; receipt: string };
 
 async function request(path: string, body: unknown, cookie = "", restaurantId?: number) {
   const headers = new Headers({ "content-type": "application/json", origin, "x-forwarded-for": "127.0.0.1", cookie });
@@ -102,7 +110,7 @@ describe.skipIf(!uri)("MongoDB replica-set contract", () => {
     });
     reviewer = await login("email", { email: "reviewer@example.test", password });
     await rpc("review/restaurants", {}, reviewer, undefined, 412);
-    const code = await createOTP(seed).totp();
+    const code = originalOtp = await createOTP(seed).totp();
     await rpc("review/verify", { code }, reviewer);
     await rpc("review/verify", { code }, reviewer, undefined, 401);
     expect((await rpc("review/restaurants", {}, reviewer)).items.find((row: { id: number }) => row.id === rid).ownerName).toBe("First restaurant");
@@ -174,6 +182,9 @@ describe.skipIf(!uri)("MongoDB replica-set contract", () => {
     expect(await admin("paymentQr/get")).toBeNull();
     const qr = await admin("paymentQr/save", qrInput);
     expect(qr.recipientName).toBe(qrInput.recipientName);
+    archivedQr = qr;
+    expect(await admin("paymentQr/save", qrInput)).toEqual(qr);
+    expect(await raw.collection("restaurant_payment_qr_versions").countDocuments({ restaurantId: rid })).toBe(1);
     expect(await admin("paymentQr/get")).toEqual(qr);
     expect(await rpc("admin/paymentQr/get", undefined, otherOwner, other)).toBeNull();
 
@@ -211,7 +222,8 @@ describe.skipIf(!uri)("MongoDB replica-set contract", () => {
     expect(await guest("tableBill", receiptTwo)).toEqual(bill);
     expect((await admin("sessions/close", { id: current.session.id })).totalCents).toBe(15400);
     expect(await guest("tableBill", receiptOne)).toEqual({ state: "closed", billNumber: current.session.id, tableNumber: 81 });
-    const next = await guest("placeOrder", placement);
+    const next = await guest("placeOrder", { ...placement, customerPhone: "+15550007009", notes: "Leave at the counter" });
+    migratedReceipt = { restaurantId: rid, orderId: next.orderId, receipt: next.receipt };
     expect(await guest("finalizeTableBill", { restaurantId: rid, orderId: next.orderId, receipt: next.receipt })).toMatchObject({ state: "finalized", totalCents: 5000, qrPng: null, recipientName: null });
   }, 20_000);
 
@@ -234,4 +246,95 @@ describe.skipIf(!uri)("MongoDB replica-set contract", () => {
     expect((await rpc("restaurants/current", undefined, newSession)).id).toBe(rid);
     expect(await raw.collection("billing_plan").findOne({ id: 1 })).not.toBeNull();
   });
+  test("migrates current and legacy Mongo into Turso with durable credentials, MFA and tenant history", async () => {
+    const tmp = await mkdtemp(join(tmpdir(), "hk-mongo-to-turso-"));
+    const modern = createClient({ url: `file:${join(tmp, "modern.db")}` });
+    const url = `file:${join(tmp, "legacy.db")}`;
+    const target = createClient({ url });
+    let fixture: ReturnType<typeof Bun.spawn> | undefined;
+    try {
+      const orders = await raw.collection("orders").countDocuments();
+      const restaurants = await raw.collection("restaurants").countDocuments();
+      const counters = raw.collection<{ _id: string; value: number }>("storage_counters");
+      const counter = await counters.findOne({ _id: "orders" });
+      const high = counter!.value + 37;
+      await counters.updateOne({ _id: "orders" }, { $set: { value: high } });
+      const date = new Date("2026-10-23T10:11:12.897Z");
+      await raw.collection("orders").updateOne({ id: migratedReceipt.orderId }, { $set: { createdAt: date } });
+      const unknown = raw.collection("unknown_business_records");
+      await unknown.insertOne({ business: "must not be discarded" });
+      await expect(importMongoToTurso(raw, modern, secret)).rejects.toThrow("unmapped collection");
+      expect((await modern.execute("SELECT name FROM sqlite_schema")).rows).toHaveLength(0);
+      await unknown.drop();
+      expect(await importMongoToTurso(raw, modern, secret)).toMatchObject({ activeReviewers: 1, qrVersions: 2, rows: { restaurants, orders, finalized_table_bills: 2 } });
+      await expect(importMongoToTurso(raw, modern, secret)).rejects.toThrow("fresh, empty database");
+      await expect(modern.execute("UPDATE finalized_table_bills SET qr_version_id=-1")).rejects.toThrow();
+
+      // Recreate the deployed v1 format inside the disposable source. A closed
+      // bill and the active setting duplicate a QR; another bill has no QR.
+      for (const row of await raw.collection("finalized_table_bills").find().toArray()) {
+        const qr = row.qrVersionId == null ? null : await raw.collection("restaurant_payment_qr_versions").findOne({ id: row.qrVersionId });
+        await raw.collection("finalized_table_bills").updateOne({ _id: row._id }, {
+          $set: { qrPng: qr?.qrPng ?? null, recipientName: qr?.recipientName ?? null }, $unset: { qrVersionId: "" },
+        });
+      }
+      await raw.collection("restaurant_payment_qr_versions").drop();
+      await raw.collection("restaurant_payment_qr").insertOne({ restaurantId: rid, ...archivedQr });
+      await raw.collection<{ _id: string; version: number }>("storage_metadata").updateOne({ _id: "schema" }, { $set: { version: 1 } });
+      await counters.deleteOne({ _id: "restaurant_payment_qr_versions" });
+      expect(await importMongoToTurso(raw, target, secret)).toMatchObject({ activeReviewers: 1, qrVersions: 1, rows: {
+        restaurants, orders, restaurant_payment_qr: 1, finalized_table_bills: 2, payment_requests: 1, billing_audit: 2,
+      } });
+      expect(await raw.collection("restaurant_payment_qr").findOne({ restaurantId: rid })).toMatchObject(archivedQr);
+      expect(await raw.collection("orders").countDocuments()).toBe(orders);
+      expect(await raw.collection("session").countDocuments()).toBeGreaterThan(0);
+      expect((await target.execute("SELECT count(*) AS n FROM session")).rows[0]?.n).toBe(0);
+      expect((await target.execute("SELECT seq FROM sqlite_sequence WHERE name='orders'")).rows[0]?.seq).toBe(high);
+      expect((await target.execute(`SELECT q.qr_version_id=b.qr_version_id AS shared
+        FROM restaurant_payment_qr q JOIN finalized_table_bills b USING(restaurant_id) WHERE b.qr_version_id IS NOT NULL`)).rows[0]?.shared).toBe(1);
+      expect((await target.execute({ sql: "SELECT customer_name, customer_phone, notes, created_at FROM orders WHERE id=?", args: [migratedReceipt.orderId] })).rows[0])
+        .toMatchObject({ customer_name: "Local QA", customer_phone: "+15550007009", notes: "Leave at the counter", created_at: date.getTime() / 1000 });
+
+      const server = Bun.spawn([process.execPath, "--no-env-file", join(import.meta.dir, "../../../tests/surface-server.ts")], {
+        env: { PATH: process.env.PATH, DATABASE_URL: url, DATABASE_BACKEND: "turso", BETTER_AUTH_SECRET: secret, HK_WEB_SURFACE: "combined", SURFACE_TEST_FIXTURE: "yes" },
+        stdout: "pipe", stderr: "inherit",
+      });
+      fixture = server;
+      const stream = server.stdout.getReader();
+      const { value } = await stream.read();
+      stream.releaseLock();
+      const web = new TextDecoder().decode(value).trim();
+      expect(web).toStartWith("http://");
+      const post = (path: string, payload: unknown, cookie = "") => fetch(`${web}/api/${path}`, {
+        method: "POST", headers: { "content-type": "application/json", origin: web, cookie }, body: JSON.stringify(payload),
+      });
+      const signIn = async (path: string, payload: unknown) => {
+        const response = await post(`auth/sign-in/${path}`, payload);
+        expect(response.status).toBe(200);
+        const cookie = response.headers.getSetCookie().map((entry) => entry.split(";")[0]).join("; ");
+        expect(cookie).not.toBe("");
+        return cookie;
+      };
+      const newOwner = await signIn("phone-number", { phoneNumber: "+15550007701", password: "Mongo-contract-new-42" });
+      const staff = await signIn("phone-number", { phoneNumber: "+15550007704", password });
+      expect((await (await post("rpc/admin/paymentQr/get", {}, newOwner)).json()).json).toEqual(archivedQr);
+      expect((await post("rpc/admin/paymentQr/get", {}, staff)).status).toBe(403);
+      expect((await post("rpc/review/restaurants", { json: {} }, newOwner)).status).toBe(403);
+      expect((await post("rpc/review/restaurants", { json: {} }, reviewer)).status).toBe(401);
+      const newReviewer = await signIn("email", { email: "reviewer@example.test", password });
+      expect((await post("rpc/review/restaurants", { json: {} }, newReviewer)).status).toBe(412);
+      expect((await post("rpc/review/verify", { json: { code: originalOtp } }, newReviewer)).status).toBe(401);
+      const code = await createOTP(seed).hotp(Math.floor(Date.now() / 30_000) + 1);
+      expect((await post("rpc/review/verify", { json: { code } }, newReviewer)).status).toBe(200);
+      const listing = await post("rpc/review/restaurants", { json: {} }, newReviewer);
+      expect(listing.status).toBe(200);
+      expect((await listing.json()).json.items).toHaveLength(restaurants);
+      const receipt = await post("rpc/checkout/tableBill", { json: migratedReceipt });
+      expect(receipt.status).toBe(200);
+      expect((await receipt.json()).json).toMatchObject({ state: "finalized", totalCents: 5000, qrPng: null });
+    } finally {
+      if (fixture) { fixture.kill(); await fixture.exited; }
+      modern.close(); target.close(); await rm(tmp, { recursive: true, force: true });
+    }
+  }, 20_000);
 });

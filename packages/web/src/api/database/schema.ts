@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   check,
+  foreignKey,
   index,
   integer,
   sqliteTable,
@@ -330,11 +331,17 @@ export const billingAudit = sqliteTable("billing_audit", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 }, (t) => [index("billing_audit_restaurant_idx").on(t.restaurantId, t.createdAt)]);
 
-export const restaurantPaymentQr = sqliteTable("restaurant_payment_qr", {
-  restaurantId: integer("restaurant_id").primaryKey().references(() => restaurants.id, { onDelete: "cascade" }),
+export const restaurantPaymentQrVersions = sqliteTable("restaurant_payment_qr_versions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  restaurantId: integer("restaurant_id").notNull().references(() => restaurants.id, { onDelete: "cascade" }),
   recipientName: text("recipient_name").notNull(),
   qrPng: text("qr_png").notNull(),
-});
+}, (t) => [uniqueIndex("restaurant_payment_qr_version_tenant_uq").on(t.restaurantId, t.id)]);
+
+export const restaurantPaymentQr = sqliteTable("restaurant_payment_qr", {
+  restaurantId: integer("restaurant_id").primaryKey().references(() => restaurants.id, { onDelete: "cascade" }),
+  qrVersionId: integer("qr_version_id").notNull(),
+}, (t) => [foreignKey({ columns: [t.restaurantId, t.qrVersionId], foreignColumns: [restaurantPaymentQrVersions.restaurantId, restaurantPaymentQrVersions.id] })]);
 
 export const finalizedTableBills = sqliteTable("finalized_table_bills", {
   sessionId: integer("session_id").primaryKey().references(() => tableSessions.id),
@@ -346,6 +353,8 @@ export const finalizedTableBills = sqliteTable("finalized_table_bills", {
   totalCents: money("total_cents").notNull(),
   taxRateBps: integer("tax_rate_bps").notNull(),
   currency: text("currency").notNull(),
-  recipientName: text("recipient_name"),
-  qrPng: text("qr_png"),
-}, (t) => [index("finalized_table_bills_restaurant_idx").on(t.restaurantId, t.sessionId)]);
+  qrVersionId: integer("qr_version_id"),
+}, (t) => [
+  index("finalized_table_bills_restaurant_idx").on(t.restaurantId, t.sessionId),
+  foreignKey({ columns: [t.restaurantId, t.qrVersionId], foreignColumns: [restaurantPaymentQrVersions.restaurantId, restaurantPaymentQrVersions.id] }),
+]);
