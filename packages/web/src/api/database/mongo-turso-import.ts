@@ -123,13 +123,13 @@ async function restorePointers(source: Db, target: Client) {
   await batch.flush();
 }
 
-async function restoreSequences(source: Db, target: Client, specs: Layout[]) {
+async function checkSequences(source: Db, target: Client, specs: Layout[], restore: boolean) {
   for (const spec of specs.filter(({ table }) => usesSequence(table))) {
     const counter = await source.collection<{ _id: string; value: number }>(COUNTERS).findOne({ _id: spec.name });
     const maxResult = await target.execute(`SELECT coalesce(max(${qi(spec.primary.name)}), 0) AS high FROM ${qi(spec.name)}`);
     const max = Number(maxResult.rows[0]?.high);
     assert(counter && Number.isSafeInteger(counter.value) && counter.value >= max, `Invalid source ID sequence: ${spec.name}.`);
-    await target.batch([
+    if (restore) await target.batch([
       { sql: "DELETE FROM sqlite_sequence WHERE name=?", args: [spec.name] },
       { sql: "INSERT INTO sqlite_sequence (name, seq) VALUES (?, ?)", args: [spec.name, counter.value] },
     ], "write");
@@ -227,7 +227,7 @@ async function inspectSource(source: Db, specs: Layout[]) {
   return revision.revision;
 }
 
-export async function importMongoToTurso(source: Db, target: Client, secret: string, report: (stage: string) => void = () => {}) {
+export async function importMongoToTurso(source: Db, target: Client, secret: string, report: (stage: string) => void = () => {}, verifyOnly = false) {
   assert(secret.length >= 32, "The original Better Auth secret is required.");
   const version = await source.collection<{ _id: string; version: number }>(META).findOne({ _id: "schema" });
   const legacy = version?.version === 1;
@@ -236,28 +236,30 @@ export async function importMongoToTurso(source: Db, target: Client, secret: str
   const known = new Set([...order.map(getTableName), ...transient]);
   assert(Object.values(s).every((entry) => !is(entry, SQLiteTable) || known.has(getTableName(entry))),
     "Imported table list is incomplete for this application schema.");
-  report("Checking source inventory and target emptiness");
+  report(verifyOnly ? "Checking source inventory" : "Checking source inventory and target emptiness");
   const before = await inspectSource(source, specs);
-  assert(!(await target.execute("SELECT name FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' LIMIT 1")).rows.length,
-    "Target must be a fresh, empty database. Refusing to overwrite or resume a database with existing objects.");
-  const migrations = readMigrationFiles({ migrationsFolder: `${import.meta.dirname}/../../../drizzle` });
-  const qrMigration = migrations.findIndex(({ sql }) => sql.some((stmt) => stmt.includes("CREATE TABLE restaurant_payment_qr_versions")));
-  assert(qrMigration >= 0, "QR schema migration is missing.");
-  report("Preparing target schema");
-  // No IF NOT EXISTS: this is also an exclusive guard against two importers.
-  await target.execute('CREATE TABLE "__drizzle_migrations" (id SERIAL PRIMARY KEY, hash TEXT NOT NULL, created_at NUMERIC)');
-  await applyMigrations(target, legacy ? migrations.slice(0, qrMigration) : migrations);
-  await target.batch(["DELETE FROM restaurant_access", "DELETE FROM restaurants", "DELETE FROM billing_plan"], "write");
-  for (const spec of specs) {
-    report(`Copying ${spec.name}`);
-    await copy(source, target, spec);
-  }
-  await restorePointers(source, target);
-  await restoreSequences(source, target, specs);
-  if (legacy) {
-    report("Deduplicating legacy QR images on the target");
-    await applyMigrations(target, migrations.slice(qrMigration));
-  }
+  if (!verifyOnly) {
+    assert(!(await target.execute("SELECT name FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' LIMIT 1")).rows.length,
+      "Target must be a fresh, empty database. Refusing to overwrite or resume a database with existing objects.");
+    const migrations = readMigrationFiles({ migrationsFolder: `${import.meta.dirname}/../../../drizzle` });
+    const qrMigration = migrations.findIndex(({ sql }) => sql.some((stmt) => stmt.includes("CREATE TABLE restaurant_payment_qr_versions")));
+    assert(qrMigration >= 0, "QR schema migration is missing.");
+    report("Preparing target schema");
+    // No IF NOT EXISTS: this is also an exclusive guard against two importers.
+    await target.execute('CREATE TABLE "__drizzle_migrations" (id SERIAL PRIMARY KEY, hash TEXT NOT NULL, created_at NUMERIC)');
+    await applyMigrations(target, legacy ? migrations.slice(0, qrMigration) : migrations);
+    await target.batch(["DELETE FROM restaurant_access", "DELETE FROM restaurants", "DELETE FROM billing_plan"], "write");
+    for (const spec of specs) {
+      report(`Copying ${spec.name}`);
+      await copy(source, target, spec);
+    }
+    await restorePointers(source, target);
+    await checkSequences(source, target, specs, true);
+    if (legacy) {
+      report("Deduplicating legacy QR images on the target");
+      await applyMigrations(target, migrations.slice(qrMigration));
+    }
+  } else await checkSequences(source, target, specs, false);
   const rows: Record<string, number> = {};
   for (const spec of specs) {
     report(`Verifying ${spec.name}`);

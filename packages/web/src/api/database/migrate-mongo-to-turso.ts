@@ -5,7 +5,8 @@ import { ImportError, importMongoToTurso } from "./mongo-turso-import";
 
 let stage = "configuration";
 try {
-  if (process.argv.length !== 3 || process.argv[2] !== "--source-quiesced") {
+  const verifyOnly = process.argv[3] === "--verify-only" && process.argv.length === 4;
+  if ((!verifyOnly && process.argv.length !== 3) || process.argv[2] !== "--source-quiesced") {
     throw new ImportError("Stop all source and target app writers first, then pass --source-quiesced.");
   }
   const config = backendFrom(process.env);
@@ -24,7 +25,7 @@ try {
       const result = await importMongoToTurso(database, target, process.env.BETTER_AUTH_SECRET ?? "", (message) => {
         stage = message;
         console.log(message);
-      });
+      }, verifyOnly);
       console.log(JSON.stringify(result, null, 2));
       console.log("Target verified. Existing sessions, pending verification and MFA grants were intentionally not copied. No environment settings were changed.");
     } finally { target.close(); }
@@ -32,6 +33,6 @@ try {
 } catch (error) {
   // Driver diagnostics can contain credentials, customer details or bound SQL values.
   console.error(error instanceof ImportError ? error.message : `Migration failed during ${stage}.`);
-  console.error("Do not switch backends after a failure. The source was not modified; use a new empty target if any target data was written.");
+  console.error("Do not switch backends after a failure. The source was not modified.");
   process.exitCode = 1;
 }

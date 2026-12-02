@@ -268,6 +268,7 @@ describe.skipIf(!uri)("MongoDB replica-set contract", () => {
       await unknown.drop();
       expect(await importMongoToTurso(raw, modern, secret)).toMatchObject({ activeReviewers: 1, qrVersions: 2, rows: { restaurants, orders, finalized_table_bills: 2 } });
       await expect(importMongoToTurso(raw, modern, secret)).rejects.toThrow("fresh, empty database");
+      expect(await importMongoToTurso(raw, modern, secret, undefined, true)).toMatchObject({ rows: { restaurants, orders } });
       await expect(modern.execute("UPDATE finalized_table_bills SET qr_version_id=-1")).rejects.toThrow();
 
       // Recreate the deployed v1 format inside the disposable source. A closed
