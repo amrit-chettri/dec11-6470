@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { authClient } from "../lib/auth";
 import { Btn } from "./kit";
+import { MenuQr } from "./menu-qr";
 import { useCurrentRestaurant } from "../queries/restaurants";
 import { ChartNoAxesColumn, ClipboardList, LayoutDashboard, Mountain, QrCode, Settings, Table2, Users, UtensilsCrossed } from "lucide-react";
 
@@ -52,6 +53,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
         <div className="mx-4 mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--hk-line)] py-2 md:mt-auto md:block md:py-4">
           <p className="truncate text-xs text-[var(--hk-muted)]">{data?.user.name}</p>
           {restaurant && <Link href={storefrontMenu(restaurant.id)} className="text-xs font-semibold text-[var(--hk-blue)] hover:underline md:mt-2 md:block">Customer menu</Link>}
+          {restaurant?.role === "owner" && <MenuQr key={restaurant.id} restaurantId={restaurant.id} restaurantName={restaurant.name} />}
           <Link href="/admin/account" className="text-xs font-semibold text-[var(--hk-blue)] hover:underline md:mt-2 md:block">My account</Link>
           {restaurant?.role === "owner" && <Link href="/admin/billing" className="text-xs font-semibold text-[var(--hk-blue)] hover:underline md:mt-2 md:block">Billing</Link>}
           <Btn

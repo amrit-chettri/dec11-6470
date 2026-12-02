@@ -18,3 +18,6 @@ Self-hosted Inter Variable, with a system fallback. 400 for descriptions, 550–
 This redesign is frontend-only. Keep URLs, role gates, MFA, data, prices, cart/checkout behavior, billing/payment review, and printable receipts intact. Keep responsive layouts and meaningful table availability colors.
 ## Dine-in payment QR
 Use the established blue/white card and button patterns. Restaurants manage their own QR in the owner workspace below Sales reports. The customer confirmation card offers a return to menu and an explicit finalization action; only the finalized bill displays payment instructions. Payment stays manual and is not part of the platform subscription workflow.
+
+## Customer menu QR
+Place the owner-only QR action beside the existing Customer menu link. Use the dashboard dialog and buttons around the preview, but keep the downloaded QR itself plain black on white with a full quiet zone and no logo, text or watermark.

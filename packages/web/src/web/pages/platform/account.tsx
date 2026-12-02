@@ -1,14 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "wouter";
+import { platformDirectory } from "../../../platform-paths";
 import { AccountCard, accountLink } from "../../components/admin-access";
 import { Btn, Card, ErrorBox, Field, Input, SecretField } from "../../components/kit";
 import { errorMessage } from "../../lib/format";
 import { useChangeReviewerCredentials, useFinishReviewerSetup, useStartReviewerSetup } from "../../queries/review";
 
 const value = (fields: FormData, name: string) => String(fields.get(name) ?? "");
-export const platformDirectory = "/platform/restaurants";
-export const platformSetup = "/platform/setup";
-export const platformAccount = "/platform/account";
 
 export function PlatformSetup() {
   const start = useStartReviewerSetup();

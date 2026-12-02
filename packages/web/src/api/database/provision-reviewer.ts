@@ -6,6 +6,7 @@ import { eq } from "./query";
 import { createOTP } from "@better-auth/utils/otp";
 import { constantTimeEqual, hashPassword, symmetricEncrypt } from "better-auth/crypto";
 import { z } from "zod";
+import { platformDirectory, platformSetup } from "../../platform-paths";
 import { db, mongo } from "./backend";
 import * as s from "./schema";
 import { assertReviewerEmailFree, issueReviewerInvite } from "../services/reviewer-credentials";
@@ -17,7 +18,7 @@ async function main() {
   const email = z.email().parse(process.argv[disabling || inviting ? 3 : 2]?.trim().toLowerCase());
   if (inviting) {
     const { code, expiresAt } = await issueReviewerInvite(db, email);
-    console.log(`Platform owner setup for ${email}\n\nOpen Platform owner sign-in → Set up your platform account, then enter this one-time code:\n\n${code}\n\nExpires: ${expiresAt.toISOString()} (UTC). Keep this code private. Do not share the authenticator key.`);
+    console.log(`Platform owner setup for ${email}\n\nOpen ${platformSetup} on the website, then enter this one-time code:\n\n${code}\n\nExpires: ${expiresAt.toISOString()} (UTC). Keep this code private. Do not share the authenticator key.`);
     return;
   }
   const [existing] = await db.select({ id: s.user.id }).from(s.user).where(eq(s.user.email, email));
@@ -62,7 +63,7 @@ async function main() {
       await tx.insert(s.account).values({ id: crypto.randomUUID(), accountId: id, providerId: "credential", userId: id, password: passwordHash, createdAt: now, updatedAt: now });
       await tx.insert(s.platformReviewers).values({ userId: id, totpCiphertext });
     });
-    console.log("Reviewer enrolled. Sign in at /platform/review.");
+    console.log(`Reviewer enrolled. Sign in at ${platformDirectory}.`);
   } finally { terminal.close(); }
 }
 

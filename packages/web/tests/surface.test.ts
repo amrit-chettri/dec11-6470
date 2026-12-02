@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { tmpdir } from "node:os";
 import * as schema from "../src/api/database/schema";
+import { isPlatformPath } from "../src/platform-paths";
 import { parseWebSurface, type WebSurface } from "../src/web-surface";
 
 const password = "Surface fixture only password-07";
@@ -17,12 +18,21 @@ const ownerEmail = "owner@surface.example";
 const reviewerKey = `${crypto.randomUUID()}${crypto.randomUUID()}`;
 const sessionKey = `${crypto.randomUUID()}${crypto.randomUUID()}`;
 
-test("surface config defaults to restaurant and rejects misspellings", () => {
-  expect(parseWebSurface(undefined)).toBe("restaurant");
+test("surface config defaults to combined and rejects misspellings", () => {
+  expect(parseWebSurface(undefined)).toBe("combined");
   expect(() => parseWebSurface("owner")).toThrow();
 });
 
-test("separate origins share records but not identities, sessions, or APIs", async () => {
+test("only the main-panel path and its descendants select the platform surface", () => {
+  for (const path of ["/main-panel", "/main-panel/", "/main-panel/setup", "/main-panel/payments"]) {
+    expect(isPlatformPath(path)).toBe(true);
+  }
+  for (const path of ["/", "/admin/login", "/platform", "/platform/restaurants", "/main-panel-extra"]) {
+    expect(isPlatformPath(path)).toBe(false);
+  }
+});
+
+test("same-site review is MFA-gated and separate origins isolate sessions and APIs", async () => {
   const tmp = await mkdtemp(join(tmpdir(), "hk-surface-"));
   const url = `file:${join(tmp, "db.sqlite")}`;
   const sql = createClient({ url });
@@ -71,7 +81,7 @@ test("separate origins share records but not identities, sessions, or APIs", asy
         else process.env.BETTER_AUTH_SECRET = oldKey;
       }
     })();
-    const [restaurant, platform, legacy] = await Promise.all([start("restaurant"), start("platform"), start("combined")]);
+    const [restaurant, platform, combined] = await Promise.all([start("restaurant"), start("platform"), start("combined")]);
     expect((await rpc(restaurant, "review/setup/start", { token })).status).toBe(404);
     expect((await rpc(restaurant, "review/restaurants", {})).status).toBe(404);
     expect((await rpc(platform, "account/questions")).status).toBe(404);
@@ -95,7 +105,12 @@ test("separate origins share records but not identities, sessions, or APIs", asy
     const wrongLogin = await signIn(restaurant, ownerEmail);
     expect(wrongLogin.status).toBe(401);
     expect(wrongLogin.headers.getSetCookie()).toHaveLength(0);
-    const legacyCookie = cookie(await signIn(legacy, ownerEmail));
+    const combinedReviewer = cookie(await signIn(combined, ownerEmail));
+    const combinedStaff = cookie(await signIn(combined, staffEmail));
+    expect((await rpc(combined, "review/restaurants", {})).status).toBe(401);
+    expect((await rpc(combined, "review/restaurants", {}, { Cookie: combinedStaff })).status).toBe(403);
+    expect((await rpc(combined, "review/restaurants", {}, { Cookie: combinedReviewer })).status).toBe(412);
+    expect((await rpc(combined, "account/profile", undefined, { Cookie: combinedStaff })).status).toBe(200);
     const staff = cookie(await post(restaurant, "/api/auth/sign-in/phone-number", { phoneNumber: "+15550009901", password }));
     const ownerLogin = await signIn(platform, ownerEmail);
     const owner = cookie(ownerLogin);
@@ -106,11 +121,11 @@ test("separate origins share records but not identities, sessions, or APIs", asy
     const ownerToken = (await ownerLogin.json()).token;
     expect(staff).toStartWith("better-auth.session_token=");
     expect(await (await get(restaurant, "/api/auth/get-session", { Cookie: owner })).json()).toBeNull();
-    expect(await (await get(restaurant, "/api/auth/get-session", { Cookie: legacyCookie })).json()).toBeNull();
+    expect(await (await get(restaurant, "/api/auth/get-session", { Cookie: combinedReviewer })).json()).toBeNull();
     expect(await (await get(restaurant, "/api/auth/get-session", { Authorization: `Bearer ${ownerToken}` })).json()).toBeNull();
     expect((await rpc(platform, "review/session", undefined, { Cookie: staff })).status).toBe(401);
     expect((await rpc(platform, "review/session", undefined, { Cookie: staff.replace("better-auth.", "hk-platform.") })).status).toBe(401);
-    expect((await rpc(platform, "review/session", undefined, { Cookie: legacyCookie.replace("better-auth.", "hk-platform.") })).status).toBe(401);
+    expect((await rpc(platform, "review/session", undefined, { Cookie: combinedReviewer.replace("better-auth.", "hk-platform.") })).status).toBe(401);
     expect((await rpc(platform, "review/session", undefined, { Authorization: `Bearer ${ownerToken}` })).status).toBe(401);
     expect((await rpc(restaurant, "account/profile", undefined, { Cookie: staff })).status).toBe(200);
     expect((await rpc(platform, "review/restaurants", {}, { Cookie: owner })).status).toBe(412);
@@ -122,6 +137,13 @@ test("separate origins share records but not identities, sessions, or APIs", asy
     expect((await rpc(platform, "review/queue", {}, { Cookie: owner })).status).toBe(200);
     expect((await rpc(platform, "review/subscriptions", {}, { Cookie: owner })).status).toBe(200);
     expect((await rpc(platform, "review/plan", undefined, { Cookie: owner })).status).toBe(200);
+    // A grant on the split origin cannot unlock the reviewer's combined session.
+    expect((await rpc(combined, "review/restaurants", {}, { Cookie: combinedReviewer })).status).toBe(412);
+    const nextCounter = Math.floor(Date.now() / 30_000) + 1;
+    expect((await rpc(combined, "review/verify", { code: await otp.hotp(nextCounter) }, { Cookie: combinedReviewer })).status).toBe(200);
+    const combinedListing = await rpc(combined, "review/restaurants", {}, { Cookie: combinedReviewer });
+    expect(combinedListing.status).toBe(200);
+    expect((await combinedListing.json()).json.items).toContainEqual(expect.objectContaining({ id: 1 }));
     // A request submitted by the staff site appears on the owner site, and
     // its approval changes access on the staff site without any replication.
     await db.update(schema.restaurantAccess).set({ grandfathered: false }).where(eq(schema.restaurantAccess.restaurantId, 1));

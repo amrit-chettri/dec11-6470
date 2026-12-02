@@ -2,7 +2,7 @@
 export type WebSurface = "restaurant" | "platform" | "combined";
 
 export function parseWebSurface(value: string | undefined): WebSurface {
-  if (value === undefined || value === "restaurant") return "restaurant";
-  if (value === "platform" || value === "combined") return value;
+  if (value === undefined) return "combined";
+  if (value === "restaurant" || value === "platform" || value === "combined") return value;
   throw new Error("HK_WEB_SURFACE must be restaurant, platform, or combined.");
 }

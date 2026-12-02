@@ -14,7 +14,6 @@ export default function AdminLogin() {
   const [busy, setBusy] = useState(false);
 
   if (session.isPending) return <Loading label="Checking access…" />;
-  if (HK_WEB_SURFACE === "combined" && session.data?.user.role === "platform_reviewer") return <Redirect to="/platform/restaurants" />;
   if (isAdmin(session.data?.user)) return <Redirect to="/admin" />;
 
   async function submit(event: FormEvent) {
@@ -32,10 +31,6 @@ export default function AdminLogin() {
         return;
       }
       const user = result.data?.user as { role?: string } | undefined;
-      if (HK_WEB_SURFACE === "combined" && user?.role === "platform_reviewer") {
-        window.location.replace("/platform/restaurants");
-        return;
-      }
       if (!isAdmin(user)) {
         await authClient.signOut();
         setError("This account does not have administrator access.");
@@ -64,7 +59,6 @@ export default function AdminLogin() {
         <Link href="/admin/recover" className={accountLink}>Forgot password?</Link>
       </div>
       <p className="mt-6 border-t border-[var(--hk-line)] pt-4 text-sm">New here? <Link href="/admin/signup" className={accountLink}>Register your restaurant</Link></p>
-      {HK_WEB_SURFACE === "combined" && <Link href="/platform/restaurants" className="mt-5 inline-block text-xs text-[var(--hk-muted)] underline underline-offset-4">Platform owner sign-in</Link>}
     </AccountCard>
   );
 }

@@ -1,13 +1,14 @@
 import { ShieldCheck } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useSearch } from "wouter";
+import { platformAccount, platformDirectory, platformPayments, platformSettings, platformSetup, platformSubscriptions } from "../../../platform-paths";
 import { AccountCard, accountLink } from "../../components/admin-access";
 import { Btn, Card, Empty, ErrorBox, Field, Input, Loading, Modal, Select, StatusBadge, money, SecretField } from "../../components/kit";
 import { authClient } from "../../lib/auth";
 import { errorMessage } from "../../lib/format";
 import { useReviewActions, useReviewerSession, useReviewPlan, useReviewQueue, useReviewRestaurants, useReviewSubscriptions, type PaymentFilter, type QueueCursor } from "../../queries/review";
 
-import { PlatformAccount, platformAccount, platformDirectory, platformSetup } from "./account";
+import { PlatformAccount } from "./account";
 
 const nepalTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kathmandu" });
 const value = (fields: FormData, key: string) => String(fields.get(key) ?? "").trim();
@@ -53,7 +54,6 @@ function SignIn() {
     </form>
     <div className="mt-5 flex flex-wrap justify-between gap-3 text-sm">
       <Link href={platformSetup} className={accountLink}>Set up your platform account</Link>
-      {HK_WEB_SURFACE === "combined" && <Link href="/admin/login" className={accountLink}>Restaurant sign-in</Link>}
     </div>
   </AccountCard>;
 }
@@ -95,14 +95,12 @@ function ReviewerGate({ email }: { email: string }) {
   </AccountCard>;
 }
 
-const directoryPath = platformDirectory;
-const paymentsPath = "/platform/payments";
-const nav = [[directoryPath, "All restaurants"], [paymentsPath, "Payments"], ["/platform/subscriptions", "Subscriptions"], ["/platform/settings", "Bank QR & pricing"], [platformAccount, "Account settings"]] as const;
+const nav = [[platformDirectory, "All restaurants"], [platformPayments, "Payments"], [platformSubscriptions, "Subscriptions"], [platformSettings, "Bank QR & pricing"], [platformAccount, "Account settings"]] as const;
 
 function Workspace({ expiresAt, email }: { expiresAt: Date; email: string }) {
   const [location] = useLocation();
   const search = useSearch();
-  const section = nav.find(([path]) => location === path)?.[0] ?? (location === "/platform/review" ? paymentsPath : directoryPath);
+  const section = nav.find(([path]) => location.replace(/\/$/, "") === path)?.[0] ?? platformDirectory;
   const rawId = new URLSearchParams(search).get("restaurant");
   const restaurantId = rawId === null ? undefined : /^[1-9]\d*$/.test(rawId) && Number.isSafeInteger(Number(rawId)) ? Number(rawId) : 0;
   return <main className="mx-auto min-h-screen max-w-5xl px-4 py-8 sm:px-8">
@@ -117,7 +115,7 @@ function Workspace({ expiresAt, email }: { expiresAt: Date; email: string }) {
     <nav aria-label="Review sections" className="hk-inset mb-7 flex flex-wrap gap-1.5 rounded-xl p-1.5">
       {nav.map(([path, label]) => <Link key={path} href={path} aria-current={section === path ? "page" : undefined} className="hk-nav-link rounded-lg px-3.5 py-2.5 text-sm font-medium">{label}</Link>)}
     </nav>
-    {section === directoryPath ? <RestaurantDirectory /> : section === paymentsPath ? (restaurantId === 0 ? <ErrorBox message="Invalid restaurant filter." /> : <PaymentQueue key={restaurantId ?? "all"} restaurantId={restaurantId} />) : section === "/platform/subscriptions" ? <Subscriptions /> : section === platformAccount ? <PlatformAccount email={email} /> : <Plan />}
+    {section === platformDirectory ? <RestaurantDirectory /> : section === platformPayments ? (restaurantId === 0 ? <ErrorBox message="Invalid restaurant filter." /> : <PaymentQueue key={restaurantId ?? "all"} restaurantId={restaurantId} />) : section === platformSubscriptions ? <Subscriptions /> : section === platformAccount ? <PlatformAccount email={email} /> : <Plan />}
   </main>;
 }
 
@@ -135,7 +133,7 @@ function RestaurantDirectory() {
             {row.state !== "grandfathered" && <StatusBadge tone={row.payment === "approved" ? "good" : row.payment === "rejected" ? "bad" : "neutral"}>{row.payment === "pending" ? "Payment to review" : row.payment ? `Payment ${row.payment}` : "No payment submitted"}</StatusBadge>}
           </div>
         </div>
-        <Link href={`${paymentsPath}?restaurant=${row.id}`} className={`${accountLink} text-sm`}>{row.payment === "pending" ? "Review payment" : "Payment history"}</Link>
+        <Link href={`${platformPayments}?restaurant=${row.id}`} className={`${accountLink} text-sm`}>{row.payment === "pending" ? "Review payment" : "Payment history"}</Link>
       </div>
     </Card>)}
     <Pager previous={pages.length > 0} next={!!next} onPrevious={() => setPages(pages.slice(0, -1))} onNext={() => next && setPages([...pages, next])} />
@@ -161,7 +159,7 @@ function PaymentQueue({ restaurantId }: { restaurantId?: number }) {
   return <section className="grid gap-4">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div><h2 className="font-display text-2xl">{query.data?.restaurant ? `Payments · ${query.data.restaurant.name}` : "Payment requests"}</h2>
-        {restaurantId && <Link href={paymentsPath} className={`${accountLink} mt-1 inline-block text-sm`}>Show payments for all restaurants</Link>}</div>
+        {restaurantId && <Link href={platformPayments} className={`${accountLink} mt-1 inline-block text-sm`}>Show payments for all restaurants</Link>}</div>
       <Field label="Payment status"><Select value={status} onChange={(e) => { setStatus(e.currentTarget.value as PaymentFilter); setPages([]); setNotice(""); }}>
         <option value="pending">Pending review</option><option value="all">All statuses</option><option value="approved">Approved</option><option value="rejected">Rejected</option>
       </Select></Field>
