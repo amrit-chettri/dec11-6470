@@ -6,7 +6,7 @@ if ((process.env.DATABASE_BACKEND ?? "turso") !== "turso") {
 
 export default defineConfig({
   dialect: "turso",
-  schema: "./src/api/database/schema.ts",
+  schema: "./src/backend/database/schema.ts",
   out: "./drizzle",
   dbCredentials: {
     url: process.env.DATABASE_URL!,

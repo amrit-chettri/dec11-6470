@@ -1,26 +1,27 @@
+// Managed server entrypoint. Backend features are implemented in ../backend.
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { RouterClient } from "@orpc/server";
 import { createApp } from "./__core/app";
-import { ping } from "./routes/ping";
-import { menu } from "./routes/menu";
-import { settings } from "./routes/settings";
-import { checkout } from "./routes/checkout";
-import { adminTables, adminSessions } from "./routes/admin-tables";
-import { adminOrders } from "./routes/admin-orders";
-import { adminMenu } from "./routes/admin-menu";
-import { adminReports } from "./routes/admin-reports";
-import { adminPaymentQr } from "./routes/admin-payment-qr";
-import { adminSettings } from "./routes/admin-settings";
-import { adminUsers } from "./routes/admin-users";
-import { account } from "./routes/account";
-import { restaurants } from "./routes/restaurants";
-import { billing } from "./routes/billing";
-import { review } from "./routes/review";
-import { authOnSurface, browserBoundary } from "./middleware/surface";
-import { webSurface } from "./surface";
+import { ping } from "../backend/routes/ping";
+import { menu } from "../backend/routes/menu";
+import { settings } from "../backend/routes/settings";
+import { checkout } from "../backend/routes/checkout";
+import { adminTables, adminSessions } from "../backend/routes/admin-tables";
+import { adminOrders } from "../backend/routes/admin-orders";
+import { adminMenu } from "../backend/routes/admin-menu";
+import { adminReports } from "../backend/routes/admin-reports";
+import { adminPaymentQr } from "../backend/routes/admin-payment-qr";
+import { adminSettings } from "../backend/routes/admin-settings";
+import { adminUsers } from "../backend/routes/admin-users";
+import { account } from "../backend/routes/account";
+import { restaurants } from "../backend/routes/restaurants";
+import { billing } from "../backend/routes/billing";
+import { review } from "../backend/routes/review";
+import { authOnSurface, browserBoundary } from "../backend/middleware/surface";
+import { webSurface } from "../backend/surface";
 
-// API features are oRPC procedures, one file per feature in ./routes/,
+// API features are oRPC procedures, one file per feature in ../backend/routes/,
 // composed into this router — typed end-to-end via the clients.
 const restaurantRouter = {
   ping,

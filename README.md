@@ -6,15 +6,15 @@ The root package commands are the external contract:
 
 - `bun run dev` starts the web app.
 - `bun run dev:desktop` and `bun run dev:mobile` start platform clients.
-- `bun run build` builds every package.
+- `bun run build` builds only the web app, including the API and frontend.
 - `bun run start` starts or restarts the production server.
 - `bun run stop` stops the production server.
-- `bun run lint` and `bun run typecheck` validate the project.
+- `bun run lint` checks template conventions; `bun run typecheck` checks the web frontend and backend.
 - The `db:generate`, `db:migrate`, and `db:push` commands manage the database.
 
 Deployment tools depend on these command names. Their implementations may change, but the names must remain stable.
 
-The web package owns the API, database, and shared web interface. The mobile package is an Expo client. The desktop package is an Electron shell around the web app. Services use the fixed ports defined in `__ports.cjs`, and the web health endpoint is `/api/health`.
+The [web package](packages/web/README.md) separates frontend, backend, and shared source while serving all of it from one origin. The Expo mobile client and Electron desktop shell remain in the repository but are outside the default dev, build, and typecheck commands. Services use the fixed ports defined in `__ports.cjs`, and the web health endpoint is `/api/health`.
 
 Secrets belong in the root `.env` file. Browser values must use the `VITE_` prefix. Commands prefixed with `internal:` are for template maintenance.
 
@@ -70,7 +70,7 @@ Switching the selector by itself does not copy data, and the app does not dual-w
 From `packages/web`, use a **disposable** replica set to run the integration tests. The test creates and removes a randomly named test database:
 
 ```sh
-MONGO_TEST_URI='mongodb://127.0.0.1:27017/?replicaSet=rs0' bun test src/api/database/mongo.integration.test.ts
+MONGO_TEST_URI='mongodb://127.0.0.1:27017/?replicaSet=rs0' bun test src/backend/database/mongo.integration.test.ts
 ```
 
 MongoDB writes use transactions and a shared write fence to give cross-collection updates the same ordering as the existing SQLite writer. Benchmark write throughput for your deployment rather than assuming it matches Turso. Browser carts remain local to the browser by design, not stored server-side.

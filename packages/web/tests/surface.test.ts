@@ -8,9 +8,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { tmpdir } from "node:os";
-import * as schema from "../src/api/database/schema";
-import { isPlatformPath } from "../src/platform-paths";
-import { parseWebSurface, type WebSurface } from "../src/web-surface";
+import * as schema from "../src/backend/database/schema";
+import { isPlatformPath } from "../src/shared/platform-paths";
+import { parseWebSurface, type WebSurface } from "../src/shared/web-surface";
 
 const password = "Surface fixture only password-07";
 const staffEmail = "staff@surface.example";
@@ -71,7 +71,7 @@ test("same-site review is MFA-gated and separate origins isolate sessions and AP
     await db.insert(schema.user).values({ id: staffId, name: "Staff", email: staffEmail, role: "admin", phoneNumber: "+15550009901", createdAt: now, updatedAt: now });
     await db.insert(schema.account).values({ id: staffId, userId: staffId, accountId: staffId, providerId: "credential", password: await hashPassword(password), createdAt: now, updatedAt: now });
     await db.insert(schema.restaurantMemberships).values({ userId: staffId, restaurantId: 1, role: "owner" });
-    const { issueReviewerInvite } = await import("../src/api/services/reviewer-credentials");
+    const { issueReviewerInvite } = await import("../src/backend/services/reviewer-credentials");
     const oldKey = process.env.BETTER_AUTH_SECRET;
     const { code: token } = await (async () => {
       process.env.BETTER_AUTH_SECRET = reviewerKey;

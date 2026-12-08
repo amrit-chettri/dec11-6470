@@ -6,5 +6,5 @@
 		"types": ["bun"],
 		"paths": {}
 	},
-	"include": ["src/api"]
+	"include": ["src/backend", "src/api"]
 }

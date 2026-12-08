@@ -6,7 +6,7 @@ import runableAnalyticsPlugin from "./vite/__plugins/runable-analytics-plugin";
 import honoDevPlugin from "./vite/__plugins/hono-dev-plugin";
 import assetOptimizerPlugin from "./vite/__plugins/asset-optimizer-plugin";
 import ports from "../../__ports.cjs";
-import { parseWebSurface } from "./src/web-surface.ts";
+import { parseWebSurface } from "./src/shared/web-surface.ts";
 
 const root = path.resolve(__dirname, "../..");
 
@@ -33,7 +33,7 @@ export default defineConfig(({ mode }) => {
     ],
     resolve: {
       alias: {
-        "@": path.resolve(__dirname, "./src/web"),
+        "@": path.resolve(__dirname, "./src/frontend"),
       },
     },
     server: {
